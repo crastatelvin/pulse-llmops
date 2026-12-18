@@ -1,5 +1,7 @@
 <div align="center">
 
+<img src="docs/images/pulse-logo.png" alt="PULSE LLMOps logo" width="180"/>
+
 # 📊 PULSE LLMOps
 
 ### Production-Ready LLM Observability Dashboard — Track Latency, Cost, Tokens, Errors, and Live Call Streams
