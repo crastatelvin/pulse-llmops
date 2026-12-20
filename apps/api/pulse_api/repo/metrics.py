@@ -63,7 +63,7 @@ class MetricWindow:
         return " AND ".join(clauses), params
 
 
-def should_use_rollups(window: "MetricWindow", threshold_hours: int = 24) -> bool:
+def should_use_rollups(window: MetricWindow, threshold_hours: int = 24) -> bool:
     """Long ranges read pre-aggregated minutes instead of scanning spans."""
     span_hours = (window.end - window.start).total_seconds() / 3600
     return span_hours > threshold_hours

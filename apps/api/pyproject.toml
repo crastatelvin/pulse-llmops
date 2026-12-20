@@ -67,6 +67,7 @@ ignore = ["S101", "B008", "E501"]
 "pulse_api/config.py" = ["S105"]
 "pulse_api/security.py" = ["S105"]        # "bearer" is a token *type*, not a credential
 "pulse_api/retention.py" = ["S608", "ASYNC240"]  # partition names are generated here; file IO is deliberate
+"pulse_api/rollups.py" = ["S608"]  # column names come from a fixed map, values bound
 "pulse_api/routes/playground.py" = ["S311"]  # demo data generator, reproducible by design
 "pulse_api/routes/evals.py" = ["S608"]    # column names from a fixed map, values bound
 "pulse_api/routes/alerts.py" = ["S608"]   # one fixed filter clause, values bound
