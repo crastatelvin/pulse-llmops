@@ -188,7 +188,9 @@ def test_capture_mode_none_stores_no_payload(client, account, admin_headers):
     assert items, "span must still be stored with capture disabled"
     span = items[0]
     payload = client.get(f"/v1/spans/{span['span_id']}/payload", headers=account["headers"])
-    assert payload.status_code == 404
+    assert payload.status_code == 200
+    assert payload.json()["captured"] is False
+    assert payload.json()["input"] is None
     # restore for later tests
     restored = client.patch(
         f"/v1/projects/{account['project_id']}",

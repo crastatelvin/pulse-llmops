@@ -100,14 +100,14 @@ Legend: `[ ]` not started · `[~]` in progress · `[x]` done & verified
 - [x] `packages/sdk-py` — `init`, `@observe`, `span`, `wrap_openai`, batched, fail-open (8 tests)
 - [x] CLI `pulse` — `doctor`, `seed`, `query`, `models`, `init`
 - [x] `examples/sdk_demo.py` — produces a real 12-span trace end to end
-- [ ] `packages/sdk-ts` — same contract, edge-safe
+- [x] `packages/sdk-ts` — same contract, edge-safe (5 node:test tests)
 - [x] Sign-in screen rebuilt as a product surface with a live trace preview and one-click demo workspace
-- [ ] `examples/otel_app` — real OpenTelemetry instrumentation demo
+- [x] `examples/otel_app` — real OpenTelemetry SDK + OTLP exporter, verified end to end
 - [x] MCP server — 8 read tools over stdio (`packages/mcp-server`), 7/7 smoke checks
 - [~] Worker: partitions, alert evaluation, scheduled evals, retention drops — done; Parquet export pending
 - [x] ADR-001..011 recorded (`docs/adr/README.md`)
 - [x] README rewritten with screenshots captured from the app
-- [ ] Playwright E2E assertions (screenshot driver exists)
+- [x] Browser E2E assertions (`make e2e`) — 16/16 checks, including 'no console errors' and 'no 404s'
 - [ ] Datasets / experiment-compare / prompt-versions UI (API complete)
 
 ---
@@ -128,4 +128,7 @@ Legend: `[ ]` not started · `[~]` in progress · `[x]` done & verified
 | — | Tests | **90 passing** (82 API + 8 SDK) |
 | M7 | MCP server | 8 tools over stdio; `packages/mcp-server/smoke.py` 7/7 against a live API |
 | UI | Sign-in | rebuilt; desktop + 390px screenshots inspected, no console errors |
+| M7 | TS SDK | 5 node:test tests (batching, nesting, errors, disabled, failing server) |
+| M7 | OTel example | third-party SDK → 12 spans / 3 traces in PULSE, correct kinds and resource attributes |
+| M7 | E2E | 16/16 browser checks green against the live stack |
 | — | Lint | `ruff check` clean for API and SDK |

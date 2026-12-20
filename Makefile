@@ -63,7 +63,7 @@ dev-worker: ## run the background worker
 dev-web: ## run the Vite dev server
 	cd $(WEB) && npm run dev
 
-test: test-unit ## run the full verification suite (unit + API)
+test: test-unit test-sdk ## run every automated suite
 
 test-unit: ## pytest
 	cd $(API) && ../../$(PY) -m pytest -q
@@ -87,8 +87,12 @@ bench: ## prove the performance claims
 load: ## ingest load test
 	$(PY) scripts/loadtest.py --spans $${SPANS:-5000} --concurrency $${CONCURRENCY:-8}
 
-e2e: ## playwright end-to-end
-	cd $(WEB) && npx playwright test
+test-sdk: ## SDK suites (python + typescript)
+	cd packages/sdk-py && ../../.venv/bin/python -m pytest tests -q
+	cd packages/sdk-ts && npm run build --silent && npm test --silent
+
+e2e: ## browser end-to-end assertions against a running stack
+	cd $(WEB) && node scripts/e2e.mjs
 
 screenshot: ## capture docs screenshots from the running app
 	cd $(WEB) && node scripts/screenshot.mjs

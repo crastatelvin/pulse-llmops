@@ -1,5 +1,5 @@
 /** Providers: what PULSE can talk to, and which models each one actually serves. */
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import { CompactHeader, Screen } from "../components/Screen";
 import {
   Badge,
@@ -197,8 +197,8 @@ export function ProvidersPage() {
             </thead>
             <tbody>
               {cloudItems.map((provider) => (
-                <>
-                  <tr key={provider.id} className="border-t border-[var(--color-line)] hover:bg-[var(--color-surface-2)]">
+                <Fragment key={provider.id}>
+                  <tr className="border-t border-[var(--color-line)] hover:bg-[var(--color-surface-2)]">
                     <td className="px-3 py-1.5">
                       <span className="flex items-center gap-2">
                         <StatusDotFor provider={provider} />
@@ -230,7 +230,7 @@ export function ProvidersPage() {
                     </td>
                   </tr>
                   {open === provider.id ? (
-                    <tr key={`${provider.id}-models`} className="border-t border-[var(--color-line)] bg-[var(--color-surface-0)]">
+                    <tr className="border-t border-[var(--color-line)] bg-[var(--color-surface-0)]">
                       <td colSpan={6} className="px-3 py-2">
                         <ProviderModels
                           provider={provider}
@@ -253,7 +253,7 @@ export function ProvidersPage() {
                       </td>
                     </tr>
                   ) : null}
-                </>
+                </Fragment>
               ))}
             </tbody>
           </table>

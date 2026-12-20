@@ -46,11 +46,18 @@ async def get_span(span_id: str, ctx: Ctx = Depends(get_ctx)) -> dict:
 
 @router.get("/spans/{span_id}/payload")
 async def get_payload(span_id: str, ctx: Ctx = Depends(get_ctx)) -> dict:
+    """Content captured for this span.
+
+    Returns 200 with ``captured: false`` when nothing was stored — either the
+    project's capture policy is ``none``/``metadata`` or the span simply had no
+    content. A 404 here would claim the span does not exist, which it does.
+    """
     ctx.principal.require("read")
     payload = await spans_repo.get_span_payload(ctx.db, ctx.project_id, span_id)
     if payload is None:
-        raise not_found("Span payload")
-    return payload
+        return {"captured": False, "input": None, "output": None, "tool_args": None,
+                "tool_result": None, "redacted": False}
+    return {**payload, "captured": True}
 
 
 @router.get("/spans/{span_id}/scores")

@@ -8,7 +8,7 @@
 OTLP-native ingest · server-side cost · sampled evaluations · deduplicated alerting
 
 [![CI](https://github.com/crastatelvin/pulse-llmops/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/crastatelvin/pulse-llmops/actions/workflows/ci.yml)
-[![tests](https://img.shields.io/badge/tests-90%20passing-34d399?style=for-the-badge)](apps/api/tests)
+[![tests](https://img.shields.io/badge/tests-95%20passing%20%2B%2016%20e2e-34d399?style=for-the-badge)](apps/api/tests)
 [![license](https://img.shields.io/badge/license-MIT-3b82f6?style=for-the-badge)](LICENSE)
 
 [![Python](https://img.shields.io/badge/Python-3.12+-3776AB?style=for-the-badge&logo=python&logoColor=white)](apps/api)
@@ -252,18 +252,18 @@ make bench       # the performance table above
 make e2e         # Playwright (driver + screenshots)
 ```
 
-90 tests total (82 API + 8 SDK). CI runs ruff, migrations and the API suite against a `pgvector/pg18`
-service, plus a web typecheck and build.
+95 tests (82 API + 8 Python SDK + 5 TypeScript SDK) plus **16 browser assertions** in `make e2e`, which
+also fails on any console error or 404. CI runs ruff, migrations and the API suite against a
+`pgvector/pg18` service, plus a web typecheck and build.
 
 ## Maturity — stated honestly
 
 Production-grade: ingest correctness and idempotency, the cost engine, the data model and its
 indexes, auth and scoping, the benchmarked query paths, the SDK's fail-open behaviour.
 
-Not finished: the TypeScript SDK, an OTel example app driven by a third-party library, Playwright
-assertions (the screenshot driver exists), UI for datasets / experiment-compare / prompt versions /
-alert channels (their APIs are complete), Parquet export, and horizontal scale beyond one Postgres
-instance — the path to ClickHouse is documented in the ADRs rather than pretended away.
+Not finished: UI for datasets / experiment-compare / prompt versions / alert channels (their APIs are
+complete), Parquet export, and horizontal scale beyond one Postgres instance — the path to ClickHouse
+is documented in the ADRs rather than pretended away.
 
 ## Documentation
 
