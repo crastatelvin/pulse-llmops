@@ -101,8 +101,9 @@ Legend: `[ ]` not started · `[~]` in progress · `[x]` done & verified
 - [x] CLI `pulse` — `doctor`, `seed`, `query`, `models`, `init`
 - [x] `examples/sdk_demo.py` — produces a real 12-span trace end to end
 - [ ] `packages/sdk-ts` — same contract, edge-safe
+- [x] Sign-in screen rebuilt as a product surface with a live trace preview and one-click demo workspace
 - [ ] `examples/otel_app` — real OpenTelemetry instrumentation demo
-- [ ] MCP server — 8 read tools (stdio + HTTP)
+- [x] MCP server — 8 read tools over stdio (`packages/mcp-server`), 7/7 smoke checks
 - [~] Worker: partitions, alert evaluation, scheduled evals, retention drops — done; Parquet export pending
 - [x] ADR-001..011 recorded (`docs/adr/README.md`)
 - [x] README rewritten with screenshots captured from the app
@@ -125,4 +126,6 @@ Legend: `[ ]` not started · `[~]` in progress · `[x]` done & verified
 | M7 | Providers | 18 providers; `auto` finds local runtimes by probing; model discovery live; 24 provider tests |
 | M7 | SDK + CLI | `examples/sdk_demo.py` → 12 spans with correct parent links, cost and kinds; `pulse doctor` green |
 | — | Tests | **90 passing** (82 API + 8 SDK) |
+| M7 | MCP server | 8 tools over stdio; `packages/mcp-server/smoke.py` 7/7 against a live API |
+| UI | Sign-in | rebuilt; desktop + 390px screenshots inspected, no console errors |
 | — | Lint | `ruff check` clean for API and SDK |

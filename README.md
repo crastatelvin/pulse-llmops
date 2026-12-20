@@ -172,6 +172,36 @@ Errors are RFC 9457 `application/problem+json`.
 
 ---
 
+## MCP — let an agent read its own telemetry
+
+`packages/mcp-server` exposes eight read tools over stdio so a coding agent can ask
+"why did p95 spike" instead of reading a dashboard:
+
+| tool | answers |
+|---|---|
+| `metrics_summary` | KPIs for a window: spans, errors, p50/p95/p99, cost, tokens, TTFT |
+| `search_spans` | filtered spans (status, model, min_latency, text) |
+| `list_traces` / `get_trace` | recent runs, and one full span tree |
+| `top_costs` / `breakdown` | cost Pareto and grouped metrics |
+| `failing_evaluations` | scores below 0.5, with explanations |
+| `alert_state` | rules and their firing incidents |
+
+```json
+{
+  "mcpServers": {
+    "pulse": {
+      "command": "python",
+      "args": ["packages/mcp-server/server.py"],
+      "env": { "PULSE_ENDPOINT": "http://127.0.0.1:8080", "PULSE_API_KEY": "pulse_..." }
+    }
+  }
+}
+```
+
+```bash
+PULSE_API_KEY=pulse_... python packages/mcp-server/smoke.py   # 7/7 checks
+```
+
 ## Verification
 
 ```bash
