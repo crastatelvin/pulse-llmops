@@ -51,6 +51,27 @@ jobs:
         working-directory: apps/api
         run: ../../.venv/bin/python -m pytest -q
 
+  sdk:
+    name: sdk (python + typescript)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Python SDK
+        run: |
+          uv venv --python 3.12 .venv
+          uv pip install --python .venv/bin/python -e "./apps/api[dev]" httpx
+          cd packages/sdk-py && ../../.venv/bin/python -m pytest tests -q
+      - name: TypeScript SDK
+        working-directory: packages/sdk-ts
+        run: |
+          npm ci
+          npm run build --silent
+          npm test --silent
+
   web:
     name: web (typecheck + build)
     runs-on: ubuntu-latest

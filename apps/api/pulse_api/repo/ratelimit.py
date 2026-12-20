@@ -5,8 +5,10 @@ Correct across workers and restarts, unlike an in-process counter.
 
 from __future__ import annotations
 
+import asyncio
 import math
 import time
+from collections import defaultdict, deque
 from dataclasses import dataclass
 
 from ..db import Database
@@ -39,3 +41,36 @@ class RateLimiter:
         remaining = max(0, limit - used)
         retry_after = max(1, math.ceil(window_s - (now - bucket_start)))
         return RateVerdict(used <= limit, remaining, retry_after if used > limit else 0)
+
+
+class InProcessLimiter:
+    """Sliding-window limiter that never touches the database.
+
+    Used on the ingest path, where a durable counter per request cost more than
+    it protected: 32 concurrent producers saturated the 10-connection pool and
+    throughput fell from ~2,100 to ~390 spans/s. Global ingest backpressure is
+    the bounded pipeline queue (which returns 429 + Retry-After); this limiter
+    exists to stop one credential monopolising a worker.
+    """
+
+    def __init__(self, limit: int, window_seconds: int = 60) -> None:
+        self.limit = limit
+        self.window = window_seconds
+        self._events: dict[str, deque[float]] = defaultdict(deque)
+        self._lock = asyncio.Lock()
+
+    async def check(self, key: str, limit: int | None = None, window_s: int | None = None) -> RateVerdict:
+        limit = self.limit if limit is None else limit
+        window = self.window if window_s is None else window_s
+        if limit <= 0:
+            return RateVerdict(True, limit, 0)
+        now = time.time()
+        async with self._lock:
+            bucket = self._events[key]
+            while bucket and bucket[0] < now - window:
+                bucket.popleft()
+            if len(bucket) >= limit:
+                retry = max(1, int(bucket[0] + window - now) + 1)
+                return RateVerdict(False, 0, retry)
+            bucket.append(now)
+            return RateVerdict(True, limit - len(bucket), 0)

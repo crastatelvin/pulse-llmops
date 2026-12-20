@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import base64
 import json
+import logging
+import uuid
 from datetime import datetime
 from typing import Any
 
@@ -11,6 +13,8 @@ from psycopg.types.json import Jsonb
 
 from ..db import Database
 from ..records import SpanRecord
+
+log = logging.getLogger("pulse.repo.spans")
 
 SPAN_COLUMNS = (
     "project_id", "trace_id", "span_id", "parent_span_id", "name", "kind", "status",
@@ -89,6 +93,33 @@ ON CONFLICT (project_id, session_id) DO UPDATE SET
 """
 
 
+def _int(value, default: int = 0) -> int:
+    """Coerce to int.
+
+    A single bad value must never abort a 250-span batch — that is how 13,800
+    accepted spans were lost once (a text value reached an integer column).
+    """
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        return default
+
+
+def _float(value, default: float = 0.0) -> float:
+    try:
+        return float(value)
+    except (TypeError, ValueError):
+        return default
+
+
+def _batch_uuid(value: str) -> str:
+    """Any string becomes a stable uuid; the column is uuid, callers are not."""
+    try:
+        return str(uuid.UUID(str(value)))
+    except (ValueError, AttributeError, TypeError):
+        return str(uuid.uuid5(uuid.NAMESPACE_OID, str(value)))
+
+
 def _row(rec: SpanRecord, batch_id: str) -> tuple:
     return (
         rec.project_id,
@@ -100,17 +131,17 @@ def _row(rec: SpanRecord, batch_id: str) -> tuple:
         rec.status,
         rec.start_time,
         rec.end_time,
-        rec.latency_ms,
+        _int(rec.latency_ms) if rec.latency_ms is not None else None,
         rec.provider,
         rec.model,
         rec.operation,
-        rec.input_tokens,
-        rec.output_tokens,
-        rec.cache_read_tokens,
-        rec.cache_write_tokens,
-        rec.cost_usd,
-        rec.reported_cost_usd,
-        rec.ttft_ms,
+        _int(rec.input_tokens),
+        _int(rec.output_tokens),
+        _int(rec.cache_read_tokens),
+        _int(rec.cache_write_tokens),
+        _float(rec.cost_usd),
+        _float(rec.reported_cost_usd) if rec.reported_cost_usd is not None else None,
+        _int(rec.ttft_ms) if rec.ttft_ms is not None else None,
         rec.user_id,
         rec.session_id,
         rec.conversation_id,
@@ -120,7 +151,7 @@ def _row(rec: SpanRecord, batch_id: str) -> tuple:
         rec.error_type,
         rec.error_message,
         Jsonb(rec.attributes or {}),
-        batch_id,
+        _batch_uuid(batch_id),
     )
 
 
@@ -155,13 +186,35 @@ async def write_spans(
     trace_ids = sorted({rec.trace_id for rec in batch})
     session_ids = sorted({rec.session_id for rec in batch if rec.session_id})
     written = 0
+    rejected = 0
+    rejected_samples: list[str] = []
     traces: list[dict] = []
     sessions: list[dict] = []
 
     async with db.pool.connection() as conn, conn.transaction():
         async with conn.cursor() as cur:
-            await cur.executemany(INSERT_SPAN, rows)
-            written = max(cur.rowcount, 0)
+            try:
+                # A savepoint keeps a failed insert from poisoning the transaction,
+                # which is what makes the row-by-row salvage below possible at all.
+                async with conn.transaction():
+                    await cur.executemany(INSERT_SPAN, rows)
+                    written = max(cur.rowcount, 0)
+            except Exception as exc:
+                # One malformed row aborts the whole statement. Salvage the batch
+                # instead of dropping 250 spans, and name what was rejected.
+                log.warning("batch insert failed (%s); retrying row by row", str(exc)[:160])
+                written = 0
+                for row in rows:
+                    try:
+                        async with conn.transaction():
+                            await cur.execute(INSERT_SPAN, row)
+                            written += max(cur.rowcount, 0)
+                    except Exception as row_error:
+                        rejected += 1
+                        if len(rejected_samples) < 5:
+                            rejected_samples.append(
+                                f"{row[2]}: {type(row_error).__name__}: {str(row_error)[:120]}"
+                            )
             if payloads:
                 await cur.executemany(INSERT_PAYLOAD, payloads)
             if trace_ids:
@@ -182,6 +235,14 @@ async def write_spans(
                     (batch[0].project_id, session_ids),
                 )
                 sessions = list(await cur.fetchall())
+    if rejected:
+        log.warning(
+            "rejected %s of %s spans in batch %s: %s",
+            rejected,
+            len(rows),
+            batch_id,
+            "; ".join(rejected_samples),
+        )
     return written, traces, sessions
 
 

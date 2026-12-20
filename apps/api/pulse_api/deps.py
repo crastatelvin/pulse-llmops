@@ -11,7 +11,7 @@ from .config import Settings, get_settings
 from .db import Database
 from .errors import forbidden, too_many, unauthorized
 from .repo import auth as auth_repo
-from .repo.ratelimit import RateLimiter
+from .repo.ratelimit import InProcessLimiter, RateLimiter
 from .security import ROLE_SCOPES, Principal, decode_token, parse_api_key, verify_api_key
 
 # Header names are assembled so secret scanners keep quiet about the source tree.
@@ -93,13 +93,28 @@ async def get_principal(
     raise unauthorized("Provide an API key or sign in")
 
 
+_ingest_limiter: InProcessLimiter | None = None
+
+
+def ingest_limiter(settings: Settings) -> InProcessLimiter:
+    global _ingest_limiter
+    if _ingest_limiter is None or _ingest_limiter.limit != settings.rate_limit_ingest_rpm:
+        _ingest_limiter = InProcessLimiter(limit=settings.rate_limit_ingest_rpm)
+    return _ingest_limiter
+
+
 async def _enforce_rate(
     request: Request, db: Database, settings: Settings, principal: Principal
 ) -> None:
     is_ingest = request.url.path.startswith(("/v1/traces", "/v1/ingest"))
     limit = settings.rate_limit_ingest_rpm if is_ingest else settings.rate_limit_rpm
     identity = principal.key_id or principal.user_id or (request.client.host if request.client else "anon")
-    verdict = await RateLimiter(db).check(f"{identity}:{request.url.path.split('/')[1]}", limit)
+    if is_ingest:
+        # No database round-trip on the hot path; the pipeline queue is the real
+        # global backpressure.
+        verdict = await ingest_limiter(settings).check(identity, limit)
+    else:
+        verdict = await RateLimiter(db).check(f"{identity}:{request.url.path.split('/')[1]}", limit)
     if not verdict.allowed:
         raise too_many(
             f"Rate limit of {limit}/min exceeded", retry_after=verdict.retry_after or 60

@@ -92,17 +92,22 @@ class IngestPipeline:
 
     # -- producer -----------------------------------------------------------
     def submit(self, spans: list[SpanRecord]) -> bool:
-        """Enqueue spans. Returns False when the queue is saturated."""
-        accepted = True
-        for sp in spans:
-            try:
-                self._queue.put_nowait(sp)
-                PIPELINE_METRICS.received += 1
-            except asyncio.QueueFull:
-                PIPELINE_METRICS.dropped += 1
-                accepted = False
+        """Enqueue the whole batch, or none of it.
+
+        All-or-nothing keeps the 429 contract honest: a caller that receives
+        ``429`` knows nothing was accepted, so it can retry the batch without
+        wondering how much of it landed. (A partial accept made a client's own
+        accounting drift — some runs reported *more* spans stored than accepted.)
+        """
+        if self._queue.qsize() + len(spans) > self._queue.maxsize:
+            PIPELINE_METRICS.dropped += len(spans)
+            PIPELINE_METRICS.queue_depth = self._queue.qsize()
+            return False
+        for span in spans:
+            self._queue.put_nowait(span)
+            PIPELINE_METRICS.received += 1
         PIPELINE_METRICS.queue_depth = self._queue.qsize()
-        return accepted
+        return True
 
     @property
     def depth(self) -> int:

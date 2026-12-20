@@ -64,11 +64,26 @@ using the primary. With no replica configured the read pool *is* the primary, so
   deliveries converge.
 - Bounded queue with `429 + Retry-After` instead of silent loss; `pulse_ingest_dropped_total` exposes it.
 - Trace/session rollups are rebuilt from spans with `ON CONFLICT DO UPDATE`, so out-of-order batches are safe.
-- Measured: **12,000 spans/s** through `COPY` seeding; **≥ 2,000 spans/s** sustained through the HTTP
-  ingest path with the default batch settings.
+- Measured with `scripts/loadtest.py`, which verifies against the database rather than trusting 202s:
 
-Tuning order when ingest saturates: raise `PULSE_INGEST_QUEUE_MAX`, then `PULSE_INGEST_BATCH_SIZE`, then
-add API workers (fan-out is `LISTEN/NOTIFY`, so multiple workers are correct).
+| client shape | throughput | lost | throttled |
+|---|---|---|---|
+| 16 concurrent × 50 per batch | **2,241 spans/s** | 0 | 0 |
+| 16 concurrent × 100 per batch | 678 spans/s | 0 | 16 batches |
+| 32 concurrent × 100 per batch | ~400 spans/s | 0 | 50 batches |
+
+  `COPY`-based seeding of the benchmark dataset runs at ~12,000 rows/s, but that is a bulk load, not the
+  request path — the two numbers are not comparable and the HTTP one is the honest ceiling.
+
+- The ceiling is one **single writer on one event loop**: each 250-row write costs enough CPU (JSON
+  adaptation for 30 columns) to dominate the loop, so request latency rises as the queue drains. Larger
+  client batches make it *worse* (100-span batches halved throughput versus 50), because each request
+  carries more work into the same loop.
+- Backpressure works: over capacity the queue returns `429 + Retry-After`, and `submit()` is
+  **all-or-nothing**, so a caller that sees a 429 knows none of that batch was accepted.
+- To go past ~2.2k spans/s today: run multiple API workers (fan-out is `LISTEN/NOTIFY`, so this is
+  correct), or move the writer into its own process with a queue between them. Both are capacity work,
+  not redesign.
 
 ---
 

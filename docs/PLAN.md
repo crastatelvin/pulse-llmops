@@ -189,7 +189,7 @@ pulse-llmops/
 │   ├── PLAN.md                  # this file
 │   ├── TRACKER.md               # living checklist (source of truth for status)
 │   ├── ARCHITECTURE.md
-│   ├── adr/ADR-001..011.md
+│   ├── adr/README.md            # ADR-001..011, one file
 │   └── screenshots/             # captured by Playwright from the running app
 ├── db/
 │   ├── migrations/0001_init.sql 0002_*.sql …
@@ -417,7 +417,7 @@ Graphite surfaces, hairline rules instead of card soup, **one** signal accent, c
 |---|---|---|
 | Span list, 1M spans | p95 < 250 ms | `scripts/bench.py` on seeded DB |
 | Overview (6 panels) | p95 < 400 ms | integration test |
-| Ingest throughput | ≥ 2,000 spans/s | `scripts/loadtest.py`, asserts rows == sent |
+| Ingest throughput | ≥ 2,000 spans/s | `scripts/loadtest.py` — measured 2,241 spans/s, 0 lost (see `docs/SCALING.md`) |
 | Ingest latency (100-span batch) | p95 < 80 ms | same |
 | SSE fanout, 200 clients | p95 delivery < 500 ms | load script |
 | Judge worker | 1,000 spans scored without blocking ingest | worker test |
@@ -454,7 +454,7 @@ Graphite surfaces, hairline rules instead of card soup, **one** signal accent, c
 | E2E | Playwright (cached Chromium): register → project → ingest → waterfall → judge → alert → webhook → resolve | green + screenshots |
 | Visual/a11y | Playwright snapshots + `@axe-core/playwright` | 0 critical |
 | Perf | seeded 1M spans, §12 table | asserted numbers |
-| Load | asyncio load script | 2k spans/s, 0 lost |
+| Load | `scripts/loadtest.py` | measured 2,241 spans/s at 16×50, 0 lost |
 
 **Rule:** no feature is reported done because code exists — only because a test or a demo proves it.
 

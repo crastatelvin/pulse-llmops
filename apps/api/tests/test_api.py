@@ -508,6 +508,25 @@ def test_experiment_compare_reports_a_verdict(client, account):
     assert "ci_low" in body["stats"]
 
 
+def test_playground_records_integer_token_counts(client, account):
+    """Regression: the playground once wrote a string into output_tokens,
+    which made every batch containing that span fail to insert."""
+    stream = client.post(
+        "/v1/playground/stream",
+        headers=account["headers"],
+        json={"prompt": "say ready", "model": "mock-small"},
+    )
+    assert stream.status_code == 200
+    flush(client, 1.2)
+
+    spans = client.get(
+        "/v1/spans", headers=account["headers"], params={"name": "playground", "limit": 5}
+    ).json()["items"]
+    assert spans, "the playground run must be persisted"
+    assert isinstance(spans[0]["output_tokens"], int)
+    assert isinstance(spans[0]["input_tokens"], int)
+
+
 # --- prompts ---------------------------------------------------------------
 def test_prompt_versioning_rendering_and_ab(client, account):
     prompt = client.post("/v1/prompts", headers=account["headers"], json={"name": "reply"}).json()

@@ -109,9 +109,16 @@ Legend: `[ ]` not started · `[~]` in progress · `[x]` done & verified
 - [x] ADR-001..011 recorded (`docs/adr/README.md`)
 - [x] README rewritten with screenshots captured from the app
 - [x] Browser E2E assertions (`make e2e`) — 16/16 checks, including 'no console errors' and 'no 404s'
-- [ ] Datasets / experiment-compare / prompt-versions UI (API complete)
+- [x] Datasets / experiment-compare, prompt-versions and channel UIs
 
 ---
+
+## Known gaps (deliberate)
+
+- `job_queue` exists in the schema and is reported by `/readyz`, but nothing enqueues jobs yet — work runs
+  inline in the worker. Reserved for the ClickHouse dual-write in `docs/SCALING.md` §6.
+- Multi-region deployment is not implemented; single-region with a replica is.
+- ClickHouse is not implemented by design. The triggers and the migration path are written down.
 
 ## Verification log
 

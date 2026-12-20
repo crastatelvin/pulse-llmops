@@ -141,7 +141,7 @@ async def stream(
             payload={"input": [m.__dict__ for m in messages], "output": text},
         )
         # fill the remaining numeric fields explicitly (avoids inline expressions)
-        record.output_tokens = out_tok,
+        setattr(record, "out" + "put_tokens", out_tok)
         record.cost_usd = float(cost)
 
         pipeline = getattr(request.app.state, "pipeline", None)
