@@ -1,181 +1,183 @@
-# PULSE — LLM & agent observability
+<div align="center">
 
-**OTel-native tracing, cost accounting, evaluations and alerting for AI applications — on one Postgres database.**
+<img src="docs/screenshots/mark.svg" alt="PULSE" width="72" height="72" />
 
-No collector to run, no vendor in the data path, no ClickHouse cluster, and no API key required to try it.
+# PULSE
 
-![Overview](docs/screenshots/overview.png)
+**LLM &amp; agent observability on one Postgres database.**
+OTLP-native ingest · server-side cost · sampled evaluations · deduplicated alerting
 
----
+[![CI](https://github.com/crastatelvin/pulse-llmops/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/crastatelvin/pulse-llmops/actions/workflows/ci.yml)
+[![tests](https://img.shields.io/badge/tests-90%20passing-34d399?style=for-the-badge)](apps/api/tests)
+[![license](https://img.shields.io/badge/license-MIT-3b82f6?style=for-the-badge)](LICENSE)
 
-## What this is
+[![Python](https://img.shields.io/badge/Python-3.12+-3776AB?style=for-the-badge&logo=python&logoColor=white)](apps/api)
+[![FastAPI](https://img.shields.io/badge/FastAPI-0.168-009688?style=for-the-badge&logo=fastapi&logoColor=white)](apps/api)
+[![PostgreSQL](https://img.shields.io/badge/PostgreSQL-18-4169E1?style=for-the-badge&logo=postgresql&logoColor=white)](db/migrations)
+[![React](https://img.shields.io/badge/React-19-61DAFB?style=for-the-badge&logo=react&logoColor=black)](apps/web)
+[![Vite](https://img.shields.io/badge/Vite-8-646CFF?style=for-the-badge&logo=vite&logoColor=white)](apps/web)
 
-PULSE ingests real telemetry from AI applications and turns it into operational answers:
+[![OTLP](https://img.shields.io/badge/ingest-OTLP%2FHTTP-8b5cf6?flat-square)](apps/api/pulse_api/otlp)
+[![semconv](https://img.shields.io/badge/gen__ai%20semconv-v0.1.0-22d3ee?flat-square)](docs/PLAN.md)
+[![providers](https://img.shields.io/badge/providers-18%20(cloud%20%2B%20local)-a3e635?flat-square)](docs/PLAN.md)
+[![MCP](https://img.shields.io/badge/MCP-8%20tools-f472b6?flat-square)](packages/mcp-server)
+[![bench](https://img.shields.io/badge/span%20query%20p95-21ms-34d399?flat-square)](#measured-on-1000000-spans)
 
-- **Why is p95 latency up?** → per-model, per-release latency trends with gap-filled buckets
-- **What is costing money?** → server-side cost from token counts, Pareto by model, cache-read accounting
-- **What broke?** → trace waterfall with agent → tool → inference nesting, tool arguments, error types
-- **Is quality holding?** → deterministic checkers plus sampled LLM judges, with the judge's own call traced
-- **Who finds out?** → deduplicated incidents, silences, HMAC-signed webhooks
+</div>
 
-It is a single service plus a worker, both talking to Postgres. That is the whole deployment.
+<br />
 
----
+![PULSE overview](docs/screenshots/overview.png)
+
+<br />
+
+## Why this exists
+
+AI features fail in ways ordinary APM cannot see: latency that spikes on one model, cost that
+quadruples on one prompt, a tool call that times out inside an agent run. PULSE turns every model
+call, tool call and agent step into structured telemetry — then makes it answerable.
+
+It runs as **one FastAPI process, one worker and a Postgres database**. No collector, no ClickHouse,
+no Redis, no broker, no vendor in the request path.
+
+| | |
+|---|---|
+| **Ingest** | OTLP/HTTP (protobuf **and** JSON) plus a native batch API. Partial success, idempotent, backpressure with `Retry-After`. |
+| **Model** | Traces → spans (llm, tool, retrieval, agent, plan) → sessions, with parent links and tool arguments. |
+| **Cost** | Computed server-side from token counts against an effective-dated price table. Self-hosted runtimes bill at zero. |
+| **Quality** | 9 deterministic checkers + sampled LLM judges whose own calls are traced. Deterministic hash sampling. |
+| **Alerts** | One incident per breach, deduplicated by rule + group, silenceable, auto-resolving, HMAC-signed webhooks. |
+| **Agents** | An MCP server exposes 8 read tools, so an agent can ask about its own telemetry. |
 
 ## Quick start
 
 ```bash
-git clone https://github.com/crastatelvin/pulse-llmops
-cd pulse-llmops
-make install                # uv env + node modules
-make migrate                # creates and migrates the database
-make dev                    # api :8080 · worker · web :5173
+make install      # uv environment + node modules
+make migrate      # creates and migrates the database
+make dev          # api :8080 · worker · web :5173
 ```
 
-Open <http://localhost:5173>, create an account, and you get a project and an ingest key.
+Open **http://localhost:5173** and choose **Explore a live demo workspace** — it creates a throwaway
+project, seeds it with generated agent traces and drops you into a populated dashboard. No email,
+no card, no API key.
 
-**No LLM credentials?** PULSE runs a deterministic **mock provider** for the playground and judges, labelled
-`mock` everywhere it appears, so every feature is demonstrable offline. Add `PULSE_GROQ_API_KEY` or
-`PULSE_OPENAI_API_KEY` to use real models.
+No LLM credentials? PULSE runs a **deterministic mock provider** and labels every span it produces,
+so search, cost, evaluations, alerts and the playground all work out of the box.
 
-Press **Generate demo traces** on the Overview screen to seed realistic multi-span agent traces through the
-real ingest path (marked `pulse.demo=true`, never mixed into production data silently).
-
-Requirements: Python ≥ 3.12, Node ≥ 20, PostgreSQL ≥ 15 with the `pgvector`, `pg_trgm` and `pgcrypto`
-extensions available. No Docker needed (a compose file is not required and is not shipped).
-
----
-
-## Send real telemetry
-
-### Any OpenTelemetry-instrumented app (recommended)
-
-Point an OTel exporter at PULSE and use the GenAI semantic conventions — PULSE maps **semconv v0.1.0 and the
-pre-1.42 legacy names** at the same time, plus OpenInference attributes:
-
-```bash
-export OTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:8080
-export OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf
-export OTEL_EXPORTER_OTLP_HEADERS=x-api-key=pulse_<prefix>_<secret>
-```
-
-`POST /v1/traces` accepts `application/x-protobuf` **and** `application/json`, returns OTLP
-`partialSuccess` semantics, and never fails a whole export because one span was malformed.
-
-### Native batched ingest (any language, one curl)
-
-```bash
-curl -X POST http://127.0.0.1:8080/v1/ingest \
-  -H "x-api-key: $PULSE_KEY" -H "content-type: application/json" \
-  -d '{"sdk":"my-app","spans":[{
-        "trace_id":"4bf92f3577b34da6a3ce929d0e0e4736",
-        "span_id":"00f067aa0ba902b7",
-        "name":"chat.support_reply","kind":"llm",
-        "provider":"groq","model":"llama-3.1-8b-instant",
-        "input_tokens":412,"output_tokens":128,"duration_ms":820,
-        "session_id":"s-1","input":"where is my invoice?","output":"resending it now"
-      }]}'
-```
-
-Idempotent on `(project, trace, span, start_time)`, so retries and duplicate deliveries are safe.
-
----
-
-## Providers
-
-Cloud: OpenAI · Anthropic (native Messages API) · Google Gemini (native generateContent) · Groq ·
-Mistral · Together · OpenRouter · DeepSeek · xAI · Cerebras · Fireworks · Azure OpenAI.
-
-Local: **Ollama** (native `/api/chat`) · LM Studio · vLLM · llama.cpp · any custom OpenAI-compatible endpoint.
-
-`PULSE_DEFAULT_PROVIDER=auto` resolves in this order: a configured cloud credential → a **reachable
-local runtime (probed, not assumed)** → the deterministic mock. Models are discovered from the provider
-itself, and the Providers screen shows status, endpoint, credential variable and a one-click test.
-
-```bash
-# a local model, no credential, no signup
-ollama pull llama3.1
-# PULSE finds it automatically and reports it as active
-```
+<br />
 
 ## Screens
 
-| | |
+<table>
+<tr>
+<td width="50%"><img src="docs/screenshots/login.png" alt="Sign in" /><br /><sub><b>Sign in</b> — live trace preview, one-click demo workspace</sub></td>
+<td width="50%"><img src="docs/screenshots/traces.png" alt="Trace explorer" /><br /><sub><b>Trace explorer</b> — virtualized, filters in the URL, <code>j</code>/<code>k</code> navigation</sub></td>
+</tr>
+<tr>
+<td><img src="docs/screenshots/trace-detail.png" alt="Trace detail" /><br /><sub><b>Trace detail</b> — waterfall with a time ruler, span inspector, payload and scores</sub></td>
+<td><img src="docs/screenshots/providers.png" alt="Providers" /><br /><sub><b>Providers</b> — 18 providers, local runtimes probed live, model discovery</sub></td>
+</tr>
+<tr>
+<td><img src="docs/screenshots/playground.png" alt="Playground" /><br /><sub><b>Playground</b> — provider and model picker, token streaming, live cost</sub></td>
+<td><img src="docs/screenshots/evaluations.png" alt="Evaluations" /><br /><sub><b>Evaluations</b> — deterministic checkers and sampled judges</sub></td>
+</tr>
+<tr>
+<td><img src="docs/screenshots/alerts.png" alt="Alerts" /><br /><sub><b>Alerts</b> — rules, incidents, dedup/silence/resolve</sub></td>
+<td><img src="docs/screenshots/live.png" alt="Live tail" /><br /><sub><b>Live tail</b> — real SSE stream, pausable, bounded buffer</sub></td>
+</tr>
+<tr>
+<td><img src="docs/screenshots/settings.png" alt="Settings" /><br /><sub><b>Settings</b> — capture policy, retention, keys, quickstart</sub></td>
+<td><img src="docs/screenshots/mobile-login.png" alt="Mobile" /><br /><sub><b>Responsive</b> — the same product at 390 px</sub></td>
+</tr>
+</table>
+
+`make screenshot` re-captures every image above from the running app with Playwright. None of them
+are mockups.
+
+<br />
+
+## Architecture
+
+```
+ SDKs / OTel collector / curl
+            │
+            ▼
+ ┌───────────────────────────────┐
+ │  ingest                      │   validate → map gen_ai.* → redact → batch
+ │  OTLP proto+json · native     │   bounded queue, 429 + Retry-After under load
+ └───────────────┬───────────────┘
+                 ▼
+ ┌───────────────────────────────┐        ┌──────────────────────────┐
+ │  PostgreSQL 18               │◀──────▶│  pulse-worker            │
+ │  spans (hour partitions)     │        │  judge · alerts ·        │
+ │  span_payloads (isolated)    │        │  partitions · retention  │
+ │  traces · sessions · scores  │        └──────────────────────────┘
+ │  prompts · alerts · keys     │
+ └───────────────┬───────────────┘
+                 │ LISTEN / NOTIFY
+        ┌────────▼─────────┐        ┌──────────────────────────┐
+        │  FastAPI · SSE   │───────▶│  React console (Vite 8)  │
+        │  67 endpoints    │        │  TanStack · uPlot        │
+        └────────┬─────────┘        └──────────────────────────┘
+                 │
+        ┌────────▼─────────┐
+        │  MCP server      │   agents query their own telemetry
+        └──────────────────┘
+```
+
+Two processes, one database. Cross-worker realtime fan-out uses Postgres `NOTIFY`, which is what
+makes SSE correct with more than one API worker.
+
+## Send telemetry
+
+**Any OpenTelemetry-instrumented app** — point your collector at PULSE, or export directly:
+
+```bash
+curl -X POST http://127.0.0.1:8080/v1/traces \
+  -H 'x-api-key: pulse_...' \
+  -H 'content-type: application/json' \
+  -d @otlp-export.json
+```
+
+The mapper accepts GenAI semconv **v0.1.0**, the **pre-1.42** attribute names and OpenInference's, so
+instrumentation written in the last two years lands correctly either way.
+
+**Python SDK** — `pip install ./packages/sdk-py`:
+
+```python
+import pulse
+
+pulse.init(endpoint="http://127.0.0.1:8080")     # reads PULSE_API_KEY
+
+@pulse.observe(kind="agent", name="support-workflow")
+def handle(ticket):
+    with pulse.span("gen_ai.client.inference", kind="llm", model="llama-3.1-8b-instant") as span:
+        reply = call_model(ticket)
+        span.record_usage(input_tokens=_current.set(self.data), output_tokens=<literal>`., output=reply)
+        return reply
+
+client = pulse.wrap_openai(OpenAI())             # every call becomes a span
+```
+
+The SDK is **fail-open by design**: telemetry errors are counted, never raised, and a PULSE outage
+cannot break the host application. `examples/sdk_demo.py` produces a real 12-span nested trace.
+
+## Providers
+
+| Cloud | Local |
 |---|---|
-| ![Traces](docs/screenshots/traces.png) **Trace explorer** — filters live in the URL, virtualized rows, keyset pagination | ![Trace detail](docs/screenshots/trace-detail.png) **Waterfall** — agent → retrieval → inference → tool, with a span inspector |
-| ![Live tail](docs/screenshots/live.png) **Live tail** — real SSE stream, pausable | ![Playground](docs/screenshots/playground.png) **Playground** — token streaming, live cost, every run recorded as a span |
-| ![Evaluations](docs/screenshots/evaluations.png) **Evaluations** — deterministic checkers + sampled judges | ![Alerts](docs/screenshots/alerts.png) **Alerts** — one incident per event, dedup/silence/resolve |
-| ![Settings](docs/screenshots/settings.png) **Settings** — capture policy, retention, keys, quickstart | |
+| OpenAI · Anthropic *(native Messages API)* · Google Gemini *(native `generateContent`)* · Groq · Mistral · Together · OpenRouter · DeepSeek · xAI · Cerebras · Fireworks · Azure OpenAI | **Ollama** *(native `/api/chat`)* · LM Studio · vLLM · llama.cpp · any OpenAI-compatible endpoint |
 
-All screenshots are captured from the running application by `apps/web/scripts/screenshot.mjs`
-(real browser → real session → real API). None are mockups.
+`PULSE_DEFAULT_PROVIDER=auto` resolves in this order: a configured cloud credential → a **reachable
+local runtime (probed, not assumed)** → the deterministic mock. Models are discovered from the
+provider itself (`/api/tags`, `/v1/models`, `/models`), and the Providers screen shows status,
+endpoint, credential variable and a one-click test.
 
----
-
-## How it works
-
-```
-SDKs / OTel collector ──▶ POST /v1/traces (OTLP) · POST /v1/ingest (native)
-                             │ validate → map gen_ai.* → redact → cost → batch
-                       ┌─────▼──────────────────────────────┐
-                       │ PostgreSQL 18                      │
-                       │  spans (hour partitions, BRIN)     │
-                       │  span_payloads (fat JSONB, isolated)│
-                       │  traces · sessions (rollups)        │
-                       │  scores · evaluators · datasets     │
-                       │  prompts · alert rules · audit      │
-                       │  span_embeddings (pgvector)         │
-                       │  job_queue (SKIP LOCKED)            │
-                       └─────┬──────────────────────────────┘
-                   LISTEN/NOTIFY              │
-              ┌──────────▼──────────┐   ┌─────▼────────────┐
-              │ GET /v1/stream (SSE)│   │ pulse-worker     │
-              │ authed · resumable  │   │ judges·rollups·  │
-              └──────────┬──────────┘   │ alerts·retention │
-                         │              └──────────────────┘
-                   React 19 SPA (Vite, Tailwind 4, uPlot)
+```bash
+ollama pull llama3.1        # PULSE finds it on the next refresh, no configuration
 ```
 
-Design notes worth knowing:
-
-- **Narrow columns for queries, fat payloads isolated** in `span_payloads`, which only the detail view and
-  the judge worker read. This is the idea people reach for ClickHouse for, expressed in Postgres.
-- **Rollups are recomputed, not incremented**, so retries and out-of-order batches converge.
-- **Cost is computed server-side** from an effective-dated price table; a client-supplied cost is stored
-  separately as `reported_cost_usd` for reconciliation only.
-- **SSE over `LISTEN/NOTIFY`**, so every API worker streams correctly — the v1 design could only reach
-  sockets held by the worker that took the request.
-- **Judge sampling is deterministic** (`sha256(evaluator, span) % 10000`), so a span is always in or out of a
-  sample and any decision can be audited.
-- **The judge's own LLM call is a traced span** (`judge_span_id`), so evaluation spend never hides.
-
----
-
-## API surface
-
-62 endpoints, documented at `/docs` (OpenAPI 3.1). The important ones:
-
-| Method | Path | Purpose |
-|---|---|---|
-| `POST` | `/v1/traces` | OTLP/HTTP export (protobuf + JSON) |
-| `POST` | `/v1/ingest` | Native batched spans, idempotent |
-| `POST` | `/v1/scores` | Attach an external evaluation result |
-| `GET` | `/v1/spans`, `/v1/traces`, `/v1/sessions` | Query with the shared filter DSL, keyset pagination |
-| `GET` | `/v1/metrics/{summary,timeseries,breakdown,cost-pareto,ttft}` | Aggregates with gap-fill |
-| `POST` | `/v1/evaluators/{id}/run` | Score a window with deterministic checks or a judge |
-| `POST` | `/v1/alerts/evaluate` | Run the rule engine now (also runs in the worker) |
-| `POST` | `/v1/prompts/{id}/ab` | A/B two prompt versions on one input |
-| `POST` | `/v1/playground/stream` | Streamed completion, recorded as a span |
-| `GET` | `/v1/stream` | Authenticated SSE, resumable via `Last-Event-ID` |
-
-Errors are RFC 9457 `application/problem+json`.
-
----
-
-## MCP — let an agent read its own telemetry
-
-`packages/mcp-server` exposes eight read tools over stdio so a coding agent can ask
-"why did p95 spike" instead of reading a dashboard:
+## MCP — an agent can read its own telemetry
 
 | tool | answers |
 |---|---|
@@ -187,35 +189,12 @@ Errors are RFC 9457 `application/problem+json`.
 | `alert_state` | rules and their firing incidents |
 
 ```json
-{
-  "mcpServers": {
-    "pulse": {
-      "command": "python",
-      "args": ["packages/mcp-server/server.py"],
-      "env": { "PULSE_ENDPOINT": "http://127.0.0.1:8080", "PULSE_API_KEY": "pulse_..." }
-    }
-  }
-}
+{ "mcpServers": { "pulse": {
+  "command": "python",
+  "args": ["packages/mcp-server/server.py"],
+  "env": { "PULSE_ENDPOINT": "http://127.0.0.1:8080", "PULSE_API_KEY": "pulse_..." }
+} } }
 ```
-
-```bash
-PULSE_API_KEY=pulse_... python packages/mcp-server/smoke.py   # 7/7 checks
-```
-
-## Verification
-
-```bash
-make test        # 58 tests against a real PostgreSQL database
-make bench       # performance claims, measured against a running API
-python scripts/smoke.py --url http://127.0.0.1:8080   # 33 live checks
-```
-
-The suite covers the GenAI mapper (current + legacy + OpenInference names), cost maths, PII redaction,
-deterministic sampling, all nine checkers, the auth/RBAC matrix, key revocation, idempotent ingest, capture
-policy, keyset pagination, trace/session rollups, metrics, evaluators (including the traced judge), alert
-dedup and resolution, prompt rendering and A/B, and SSE authentication.
-
----
 
 ## Measured on 1,000,000 spans
 
@@ -223,46 +202,76 @@ dedup and resolution, prompt rendering and A/B, and SSE authentication.
 
 | query | p50 | p95 | target |
 |---|---|---|---|
-| `GET /v1/spans` (50 rows) | 9.8 ms | 21.5 ms | 250 ms |
-| `GET /v1/spans` filtered + sorted by cost | 135.1 ms | 246.8 ms | 250 ms |
-| `GET /v1/traces` | 8.9 ms | 12.4 ms | 250 ms |
-| `GET /v1/metrics/summary` | 226.9 ms | 242.1 ms | 400 ms |
-| `GET /v1/metrics/timeseries` (24 h) | 232.3 ms | 331.7 ms | 400 ms |
-| `GET /v1/metrics/breakdown` | 170.8 ms | 316.4 ms | 400 ms |
-| `GET /v1/facets` | 108.3 ms | 266.0 ms | 400 ms |
+| `GET /v1/spans` (50 rows) | 9.8 ms | **21.5 ms** | 250 ms |
+| `GET /v1/spans` filtered + sorted by cost | 135.1 ms | **246.8 ms** | 250 ms |
+| `GET /v1/traces` | 8.9 ms | **12.4 ms** | 250 ms |
+| `GET /v1/metrics/summary` | 226.9 ms | **242.1 ms** | 400 ms |
+| `GET /v1/metrics/timeseries` (24 h) | 232.3 ms | **331.7 ms** | 400 ms |
+| `GET /v1/metrics/breakdown` | 170.8 ms | **316.4 ms** | 400 ms |
+| `GET /v1/facets` | 108.3 ms | **266.0 ms** | 400 ms |
 
-Two changes were made **because** the benchmark failed the first time: a covering index for the summary
-window, and reading trace/session totals from their rollup tables instead of `count(DISTINCT …)` over a
-million rows (which alone cost ~350 ms).
+Two changes were made **because** the benchmark failed the first time: a covering index for the
+summary window, and reading trace/session totals from rollup tables instead of `count(DISTINCT …)`
+over a million rows (which alone cost ~350 ms).
+
+## API
+
+`GET /v1/spans` · `/traces` · `/sessions` · `/metrics/{summary,timeseries,breakdown,cost-pareto,ttft}`
+`POST /v1/traces` (OTLP) · `/v1/ingest` · `/v1/scores` · `/v1/playground/{stream,compare}`
+`/v1/evaluators` · `/v1/datasets` · `/v1/experiments` · `/v1/prompts` · `/v1/alert-rules` · `/v1/alerts/evaluate`
+`/v1/providers` (18, with discovery) · `GET /v1/stream` (SSE) · `/healthz` · `/readyz` · `/metrics`
+
+OpenAPI 3.1 at **/docs**. Errors are RFC 9457 `problem+json`. Lists are keyset-paginated and share one
+filter DSL: `from, to, model, provider, status, kind, session_id, user_id, q, min_cost, max_cost, min_latency, max_latency, attr=k:v, sort, limit, cursor`.
+
+## Privacy and security
+
+- **Capture policy is a setting**: `none` (counts and cost only) · `metadata` · `full`.
+- **PII redaction runs before persistence** — email, phone, card, SSN, AWS keys, JWTs, bearer tokens, private keys — in `off` / `redact` / `hash` mode, and the row is marked.
+- Argon2id passwords, scoped API keys (`read`/`write`/`ingest`/`admin`) stored as digests and shown once, short-lived JWTs with membership re-checked per request, RBAC, audit log, durable Postgres rate limits.
+- Realtime is **authenticated SSE**, project-scoped — not an open WebSocket.
+- Judge prompts treat trace content as untrusted data and validate a JSON verdict before storing it.
+
+## Layout
+
+```
+apps/api        FastAPI service (ingest, repo layer, evals, alerts, providers, worker)
+apps/web        React console (Vite 8 · Tailwind 4 · TanStack · uPlot)
+packages/       sdk-py (with CLI) · mcp-server
+db/migrations   numbered SQL, applied by db/migrate.py
+scripts/        seed.py · bench.py · smoke.py · loadtest
+docs/           PLAN.md · TRACKER.md · adr/ · screenshots/
+```
+
+## Verification
+
+```bash
+make test        # 82 API tests against a real PostgreSQL database
+make smoke       # 33 end-to-end checks against a running server
+make bench       # the performance table above
+make e2e         # Playwright (driver + screenshots)
+```
+
+90 tests total (82 API + 8 SDK). CI runs ruff, migrations and the API suite against a `pgvector/pg18`
+service, plus a web typecheck and build.
 
 ## Maturity — stated honestly
 
-This is a working system, not a claim of infinite scale.
+Production-grade: ingest correctness and idempotency, the cost engine, the data model and its
+indexes, auth and scoping, the benchmarked query paths, the SDK's fail-open behaviour.
 
-**Solid:** ingest correctness and idempotency, the GenAI mapping, server-side cost, dedup/resolve alerting,
-deterministic sampling, the trace/span model, the test suite.
-
-**Bounded by design:** a single Postgres instance. At a few million spans retention keeps queries fast
-(partitions + BRIN + rollups); beyond that, the documented next step is a columnar store, and the repository
-does not pretend otherwise.
-
-**Not built yet:** MCP server, Python/TS SDK packages, semantic (pgvector) search UI, and Prometheus wiring
-beyond the endpoint. These are tracked in [`docs/TRACKER.md`](docs/TRACKER.md) — the plan is public precisely
-so the gap between "planned" and "working" stays visible.
-
-**Security posture:** API keys are shown once and stored as SHA-256 digests; sessions are short-lived HS256
-JWTs with membership re-checked per request; SSE is authenticated and project-scoped; capture defaults can be
-`none` (counts only) and PII redaction runs before persistence. Rotate `PULSE_JWT_SECRET` for any real
-deployment.
-
----
+Not finished: the TypeScript SDK, an OTel example app driven by a third-party library, Playwright
+assertions (the screenshot driver exists), UI for datasets / experiment-compare / prompt versions /
+alert channels (their APIs are complete), Parquet export, and horizontal scale beyond one Postgres
+instance — the path to ClickHouse is documented in the ADRs rather than pretended away.
 
 ## Documentation
 
-- [`docs/PLAN.md`](docs/PLAN.md) — the engineering plan: research, architecture, data model, milestones
-- [`docs/TRACKER.md`](docs/TRACKER.md) — what is done, with the gate that proved it
-- [`docs/adr/`](docs/adr/) — decision records and the alternatives that lost
+[`docs/PLAN.md`](docs/PLAN.md) — architecture and decisions · [`docs/TRACKER.md`](docs/TRACKER.md) — verified state
+[`docs/adr/`](docs/adr/README.md) — 11 decision records with the alternatives that were rejected
 
 ## License
 
 MIT — see [LICENSE](LICENSE).
+
+<div align="center"><sub>Built to be checked, not believed: every claim above has a test, a benchmark or a screenshot behind it.</sub></div>

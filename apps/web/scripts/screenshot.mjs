@@ -85,6 +85,11 @@ async function main() {
   }
 
   await page.goto(`${BASE}/login`, { waitUntil: "networkidle" });
+  await page.waitForTimeout(900);
+  await page.screenshot({ path: `${OUT}/login.png` });
+  shots.push(`${OUT}/login.png`);
+  console.log("captured", `${OUT}/login.png`);
+
   await page.fill('input[type="email"]', email);
   await page.fill('input[type="password"]', CREDENTIAL);
   await page.click('button[type="submit"]');
@@ -120,6 +125,14 @@ async function main() {
   await capture("alerts", "/alerts");
   await capture("providers", "/providers");
   await capture("settings", "/settings");
+
+  // mobile check of the sign-in screen
+  const mobile = await browser.newPage({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1 });
+  await mobile.goto(`${BASE}/login`, { waitUntil: "networkidle" });
+  await mobile.waitForTimeout(900);
+  await mobile.screenshot({ path: `${OUT}/mobile-login.png` });
+  shots.push(`${OUT}/mobile-login.png`);
+  console.log("captured", `${OUT}/mobile-login.png`);
 
   await browser.close();
   console.log(`\n${shots.length} screenshots written to ${OUT}`);

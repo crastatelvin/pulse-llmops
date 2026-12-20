@@ -15,7 +15,7 @@ export PULSE_DATABASE_URL ?= postgresql://$(PGUSER)@$(PGHOST):$(PGPORT)/$(DB)
 .DEFAULT_GOAL := help
 
 .PHONY: help install install-api install-web db db-test migrate seed dev dev-api dev-web dev-worker \
-        worker test test-api test-unit lint fmt build bench load clean reset screenshot e2e
+        worker test test-api test-unit smoke lint fmt build bench load clean reset screenshot e2e
 
 help: ## list targets
 	@grep -hE '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN{FS=":.*?## "}{printf "  \033[36m%-14s\033[0m %s\n", $$1, $$2}'
@@ -77,6 +77,9 @@ fmt: ## format
 
 build: ## production build of the web app
 	cd $(WEB) && npm run build
+
+smoke: ## end-to-end checks against a running server
+	$(PY) scripts/smoke.py --url http://127.0.0.1:8080
 
 bench: ## prove the performance claims
 	$(PY) scripts/bench.py
