@@ -54,9 +54,38 @@ PRICES: tuple[Price, ...] = (
     _p("gemini-2.0-flash", "google", "0.10", "0.40", "0.025", eff="2025-02-01"),
     _p("gemini-2.5-flash", "google", "0.30", "2.50", "0.075", eff="2025-06-01"),
     _p("gemini-2.5-pro", "google", "1.25", "10.00", "0.31", eff="2025-06-01"),
-    # Local / deterministic provider: never charge for the mock provider.
+    # Mistral
+    _p("mistral-small", "mistral", "0.10", "0.30", eff="2025-05-01"),
+    _p("mistral-medium", "mistral", "0.40", "2.00", eff="2025-05-01"),
+    _p("mistral-large", "mistral", "2.00", "6.00", eff="2025-05-01"),
+    _p("codestral", "mistral", "0.30", "0.90", eff="2025-05-01"),
+    # DeepSeek
+    _p("deepseek-chat", "deepseek", "0.27", "1.10", "0.07", eff="2025-02-01"),
+    _p("deepseek-reasoner", "deepseek", "0.55", "2.19", "0.14", eff="2025-02-01"),
+    # xAI
+    _p("grok-4", "xai", "3.00", "15.00", eff="2025-07-01"),
+    _p("grok-3-mini", "xai", "0.30", "0.50", eff="2025-04-01"),
+    _p("grok-3", "xai", "3.00", "15.00", eff="2025-04-01"),
+    _p("grok-2", "xai", "2.00", "10.00", eff="2025-01-01"),
+    # Together / OpenRouter style open-weight names
+    _p("qwen2.5-72b", "together", "1.20", "1.20", eff="2025-03-01"),
+    _p("qwen3-235b", "together", "0.20", "0.60", eff="2025-07-01"),
+    _p("llama-3.3-70b", "together", "0.88", "0.88", eff="2025-03-01"),
+    _p("llama-3.1-405b", "together", "3.50", "3.50", eff="2025-03-01"),
+    _p("mixtral-8x22b", "together", "1.20", "1.20", eff="2025-03-01"),
+    # Gemini aliases without the version suffix
+    _p("gemini-2.0-flash-lite", "google", "0.075", "0.30", eff="2025-02-01"),
+    _p("gemini-1.5-flash", "google", "0.075", "0.30", eff="2025-01-01"),
+    _p("gemini-1.5-pro", "google", "1.25", "5.00", eff="2025-01-01"),
+    # Cerebras / Fireworks hosted open weights
+    _p("llama3.1-8b", "cerebras", "0.10", "0.10", eff="2025-03-01"),
+    _p("llama-3.3-70b", "cerebras", "0.85", "1.20", eff="2025-03-01"),
+    # Deterministic and self-hosted runtimes are free: the electricity is yours.
     _p("mock", "mock", "0", "0"),
 )
+
+# Providers whose cost is genuinely zero to the caller (self-hosted / local).
+LOCAL_PROVIDERS = frozenset({"mock", "ollama", "lmstudio", "vllm", "llamacpp", "custom"})
 
 UNKNOWN = Price("<unknown>", "unknown", Decimal(0), Decimal(0), Decimal(0), Decimal(0), "")
 
@@ -90,6 +119,9 @@ def compute_cost(
     ``cache_read_tokens`` and ``cache_write_tokens`` are subtracted from the
     billable input where they overlap, because providers report them separately.
     """
+    if (provider or "").lower() in LOCAL_PROVIDERS:
+        return Decimal(0).quantize(MONEY), True
+
     price = lookup(provider, model)
     if price is None:
         return Decimal(0).quantize(MONEY), False

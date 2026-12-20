@@ -197,7 +197,7 @@ async def _resolve_version(
 
 
 async def _run(ctx: Ctx, version: dict[str, Any], body: RunIn) -> dict:
-    provider = get_provider(ctx.settings)
+    provider = await get_provider(ctx.settings)
     model = body.model or (version.get("model_params") or {}).get("model") or ctx.settings.default_model
     messages = render(version["messages"] or [], body.inputs)
     response = await provider.complete(

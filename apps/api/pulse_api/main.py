@@ -153,13 +153,17 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         playground,
         projects,
         prompts,
+        providers,
         spans,
         stream,
         system,
         traces,
     )
 
-    for module in (system, auth, projects, ingest, spans, traces, metrics, evals, datasets, alerts, prompts, playground, stream):
+    for module in (
+        system, auth, projects, ingest, spans, traces, metrics, evals, datasets,
+        alerts, prompts, playground, providers, stream,
+    ):
         app.include_router(module.router)
 
     @app.get("/metrics", include_in_schema=False)

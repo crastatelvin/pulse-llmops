@@ -140,7 +140,7 @@ async def run_evaluator(
         (project_id, start, end, model_filter, model_filter, min(limit * 4, 400)),
     )
 
-    provider = get_judge_provider(settings)
+    provider = await get_judge_provider(settings)
     judged = 0
     skipped = 0
     failed = 0

@@ -58,13 +58,46 @@ class Settings(BaseSettings):
     pii_policy_default: Literal["off", "redact", "hash"] = "redact"
 
     # --- providers ---------------------------------------------------------
+    # Credentials (leave empty; a provider is only offered when its key exists).
     groq_api_key: str = ""
     openai_api_key: str = ""
-    openai_base_url: str = "https://api.openai.com/v1"
     anthropic_api_key: str = ""
-    default_provider: Literal["auto", "mock", "groq", "openai", "anthropic"] = "auto"
+    google_api_key: str = ""
+    mistral_api_key: str = ""
+    together_api_key: str = ""
+    openrouter_api_key: str = ""
+    deepseek_api_key: str = ""
+    xai_api_key: str = ""
+    cerebras_api_key: str = ""
+    fireworks_api_key: str = ""
+    azure_api_key: str = ""
+    custom_api_key: str = ""
+
+    # Base URLs (override for proxies, gateways or self-hosted runtimes).
+    openai_base_url: str = "https://api.openai.com/v1"
+    groq_base_url: str = "https://api.groq.com/openai/v1"
+    anthropic_base_url: str = "https://api.anthropic.com/v1"
+    google_base_url: str = "https://generativelanguage.googleapis.com/v1beta"
+    mistral_base_url: str = "https://api.mistral.ai/v1"
+    together_base_url: str = "https://api.together.xyz/v1"
+    openrouter_base_url: str = "https://openrouter.ai/api/v1"
+    deepseek_base_url: str = "https://api.deepseek.com/v1"
+    xai_base_url: str = "https://api.x.ai/v1"
+    cerebras_base_url: str = "https://api.cerebras.ai/v1"
+    fireworks_base_url: str = "https://api.fireworks.ai/inference/v1"
+    azure_base_url: str = ""          # https://<resource>.openai.azure.com
+    azure_deployment: str = ""
+    azure_api_version: str = "2024-10-21"
+    ollama_base_url: str = "http://127.0.0.1:11434"
+    lmstudio_base_url: str = "http://127.0.0.1:1234/v1"
+    vllm_base_url: str = "http://127.0.0.1:8000/v1"
+    llamacpp_base_url: str = "http://127.0.0.1:8081/v1"
+    custom_base_url: str = ""
+
+    # Selection
+    default_provider: str = "auto"
     default_model: str = "llama-3.1-8b-instant"
-    judge_provider: Literal["auto", "mock", "groq", "openai", "anthropic"] = "auto"
+    judge_provider: str = "auto"
     judge_model: str = ""
 
     # --- alerts ------------------------------------------------------------

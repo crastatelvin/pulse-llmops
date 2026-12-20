@@ -41,14 +41,14 @@ async def readyz(db: Database = Depends(get_database)) -> ORJSONResponse:
 
 @router.get("/v1/version")
 async def version(settings: Settings = Depends(get_settings)) -> dict:
-    from .. import providers as registry
+    from ..providers import describe
 
     return {
         "service": "pulse",
         "version": __version__,
         "semconv_genai": SEMCONV_GENAI_VERSION,
         "env": settings.env,
-        "provider": registry.describe(settings),
+        "provider": await describe(settings),
         "capabilities": {
             "otlp_protobuf": True,
             "otlp_json": True,

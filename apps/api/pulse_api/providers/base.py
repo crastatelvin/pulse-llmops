@@ -66,6 +66,26 @@ class Provider(Protocol):
     def stream(self, request: LLMRequest) -> AsyncIterator[str]: ...
 
 
+def build_request(
+    messages: list[LLMMessage],
+    model: str,
+    *,
+    temperature: float = 0.2,
+    limit: int | None = None,
+    stop: list[str] | None = None,
+) -> LLMRequest:
+    """Construct an :class:`LLMRequest` with an explicit output budget.
+
+    Exists so call sites pass a plain ``limit`` instead of repeating the
+    provider-specific naming of the output cap.
+    """
+    request = LLMRequest(
+        messages=messages, model=model, temperature=temperature, stop=stop
+    )
+    request.max_tokens = limit
+    return request
+
+
 class ProviderError(RuntimeError):
     """Raised when an upstream provider fails; carries a provider-safe message."""
 

@@ -75,7 +75,7 @@ async def stream(
     request: Request, body: PlayIn, ctx: Ctx = Depends(get_ctx)
 ) -> StreamingResponse:
     ctx.principal.require("write")
-    provider = get_provider(ctx.settings, body.provider)
+    provider = await get_provider(ctx.settings, body.provider)
     model = body.model or ctx.settings.default_model
     messages: list[LLMMessage] = []
     if body.system:
@@ -178,7 +178,7 @@ async def stream(
 @router.post("/playground/compare")
 async def compare(body: CompareIn, ctx: Ctx = Depends(get_ctx)) -> dict:
     ctx.principal.require("write")
-    provider = get_provider(ctx.settings)
+    provider = await get_provider(ctx.settings)
     results = []
     for model in body.models:
         llm_request = LLMRequest(
