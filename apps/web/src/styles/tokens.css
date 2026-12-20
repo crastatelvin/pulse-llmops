@@ -415,3 +415,161 @@
     }
   }
 }
+
+@layer components {
+  /* ------------------------------------------------------------ auth, round 2
+     A framed miniature of the real product replaces the flat panel: the same
+     primitives at small scale, tilted in a soft perspective, with pointer
+     parallax. Everything is DOM, so it stays crisp and matches the app exactly. */
+
+  .auth-noise {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    opacity: 0.35;
+    background-image: radial-gradient(
+      color-mix(in oklab, var(--color-ink) 12%, transparent) 0.5px,
+      transparent 0.5px
+    );
+    background-size: 3px 3px;
+    mix-blend-mode: soft-light;
+    mask-image: radial-gradient(80% 70% at 50% 30%, black, transparent 90%);
+  }
+
+  .auth-vignette {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    background: radial-gradient(120% 90% at 50% 0%, transparent 40%, rgba(0, 0, 0, 0.55) 100%);
+  }
+
+  .preview-stage {
+    perspective: 1300px;
+    perspective-origin: 50% 30%;
+    position: relative;
+  }
+
+  /* the shadow that makes the frame sit in space rather than float flat */
+  .preview-stage::after {
+    content: "";
+    position: absolute;
+    left: 8%;
+    right: 8%;
+    bottom: -14px;
+    height: 34px;
+    border-radius: 50%;
+    background: radial-gradient(50% 50% at 50% 50%, rgba(0, 0, 0, 0.55), transparent 70%);
+    filter: blur(10px);
+    z-index: -1;
+  }
+
+  .preview-frame {
+    transform: rotateX(9deg) rotateY(-11deg) rotateZ(1.2deg);
+    transform-style: preserve-3d;
+    transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+    animation: frame-float 9s ease-in-out infinite;
+    will-change: transform;
+  }
+
+  @keyframes frame-float {
+    0%,
+    100% {
+      translate: 0 0;
+    }
+    50% {
+      translate: 0 -8px;
+    }
+  }
+
+  .preview-chrome {
+    background: linear-gradient(180deg, #171b22, #0f1216);
+    border: 1px solid var(--color-line-strong);
+    border-radius: 12px;
+    box-shadow:
+      0 1px 0 rgba(255, 255, 255, 0.06) inset,
+      0 30px 70px -30px rgba(0, 0, 0, 0.9),
+      0 0 0 1px rgba(0, 0, 0, 0.4);
+    overflow: hidden;
+  }
+
+  .preview-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 999px;
+    background: color-mix(in oklab, var(--color-ink) 18%, transparent);
+  }
+
+  /* gradient hairline border, used on the sign-in card */
+  .gradient-ring {
+    position: relative;
+  }
+
+  .gradient-ring::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    padding: 1px;
+    background: linear-gradient(
+      140deg,
+      color-mix(in oklab, var(--color-signal) 55%, transparent),
+      transparent 40%,
+      transparent 60%,
+      color-mix(in oklab, var(--color-data-4) 40%, transparent)
+    );
+    -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+    -webkit-mask-composite: xor;
+    mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+    mask-composite: exclude;
+    pointer-events: none;
+  }
+
+  .auth-input {
+    transition: border-color 0.16s ease, box-shadow 0.16s ease, background-color 0.16s ease;
+  }
+
+  .auth-input:focus {
+    border-color: color-mix(in oklab, var(--color-signal) 70%, transparent);
+    box-shadow: 0 0 0 3px color-mix(in oklab, var(--color-signal) 18%, transparent);
+  }
+
+  .auth-cta {
+    position: relative;
+    overflow: hidden;
+    transition: transform 0.12s ease, filter 0.16s ease, box-shadow 0.16s ease;
+    box-shadow: 0 6px 20px -10px color-mix(in oklab, var(--color-signal) 70%, transparent);
+  }
+
+  .auth-cta:hover:not(:disabled) {
+    filter: brightness(1.07);
+    transform: translateY(-1px);
+  }
+
+  .auth-cta:active:not(:disabled) {
+    transform: translateY(0);
+    filter: brightness(0.97);
+  }
+
+  .auth-cta::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(100deg, transparent 20%, rgba(255, 255, 255, 0.22), transparent 70%);
+    translate: -120% 0;
+    transition: translate 0.6s ease;
+  }
+
+  .auth-cta:hover::after {
+    translate: 120% 0;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .preview-frame {
+      animation: none;
+      transform: none;
+    }
+    .auth-cta::after {
+      display: none;
+    }
+  }
+}
