@@ -413,6 +413,28 @@ export const api = {
   spanPayload: (id: string) =>
     request<{ input: unknown; output: unknown; tool_args: unknown; tool_result: unknown; redacted: boolean }>(`/v1/spans/${id}/payload`),
   spanScores: (id: string) => request<{ items: Score[] }>(`/v1/spans/${id}/scores`),
+  semanticSearch: (body: { query: string; limit?: number }) =>
+    request<{
+      query: string;
+      count: number;
+      model: { provider: string; dim: number };
+      items: {
+        span_id: string;
+        trace_id: string;
+        name: string;
+        kind: string;
+        status: string;
+        model: string | null;
+        latency_ms: number | null;
+        cost_usd: number;
+        start_time: string;
+        similarity: number;
+      }[];
+    }>("/v1/spans/semantic-search", { method: "POST", body: JSON.stringify(body) }),
+  embeddingsStatus: () =>
+    request<{ available: boolean; reason?: string; provider?: string; model?: string; dim?: number; indexed_spans: number; options: string[] }>(
+      "/v1/embeddings/status",
+    ),
   facets: (hours = 24) => request<Record<string, { value: string; count: number }[]>>(`/v1/facets?hours=${hours}`),
 
   traces: (filters: Filters) => request<{ items: Trace[]; next_cursor: string | null }>(`/v1/traces${qs(filters)}`),

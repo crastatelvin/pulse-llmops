@@ -5,9 +5,10 @@ from __future__ import annotations
 from typing import Any
 
 from fastapi import APIRouter, Depends, Query
+from pydantic import BaseModel, Field
 
 from ..deps import Ctx, get_ctx
-from ..errors import not_found
+from ..errors import Problem, not_found
 from ..filters import SpanFilters, span_filters
 from ..repo import spans as spans_repo
 
@@ -148,3 +149,106 @@ async def facets(
     for row in rows:
         out.setdefault(row["facet"], []).append({"value": row["value"], "count": row["n"]})
     return out
+
+
+# ---------------------------------------------------------------------------
+# semantic search (pgvector) — honest about needing an embedding model
+# ---------------------------------------------------------------------------
+class SemanticQuery(BaseModel):
+    query: str = Field(min_length=1, max_length=2000)
+    limit: int = Field(default=10, ge=1, le=50)
+    model: str | None = None
+
+
+@router.get("/embeddings/status")
+async def embeddings_status(ctx: Ctx = Depends(get_ctx)) -> dict:
+    """Whether semantic search is usable, and what it would use."""
+    ctx.principal.require("read")
+    from ..providers.embeddings import probe
+
+    indexed = await ctx.db.fetchval(
+        "SELECT count(*) FROM span_embeddings WHERE project_id = %s::uuid", (ctx.project_id,)
+    )
+    return {**(await probe(ctx.settings)), "indexed_spans": int(indexed or 0)}
+
+
+@router.post("/spans/semantic-search")
+async def semantic_search(body: SemanticQuery, ctx: Ctx = Depends(get_ctx)) -> dict:
+    """k-nearest spans by embedding similarity.
+
+    Returns 409 with instructions when no embedding provider exists — a lexical
+    fallback would be a different feature wearing this one's name.
+    """
+    ctx.principal.require("read")
+    from ..providers.embeddings import NotConfigured, embed_many
+
+    try:
+        vector = (await embed_many(ctx.settings, [body.query]))[0]
+    except NotConfigured as exc:
+        raise Problem(409, "Semantic search unavailable", str(exc)) from exc
+    except Exception as exc:
+        from ..providers.embeddings import OPTIONS
+
+        raise Problem(
+            503,
+            "Embedding provider unreachable",
+            f"{str(exc)[:200]}. One of: " + "; ".join(OPTIONS),
+        ) from exc
+
+    literal = "[" + ",".join(f"{value:.6f}" for value in vector) + "]"
+    rows = await ctx.db.fetch(
+        """
+        SELECT s.span_id, s.trace_id::text AS trace_id, s.name, s.kind, s.status, s.model,
+               s.latency_ms, s.cost_usd::float8 AS cost_usd, s.start_time,
+               1 - (e.embedding <=> %s::vector) AS similarity
+        FROM span_embeddings e
+        JOIN spans s
+          ON s.project_id = e.project_id AND s.span_id = e.span_id
+        WHERE e.project_id = %s::uuid
+        ORDER BY e.embedding <=> %s::vector
+        LIMIT %s
+        """,
+        (literal, ctx.project_id, literal, body.limit),
+    )
+    return {
+        "query": body.query,
+        "count": len(rows),
+        "items": rows,
+        "model": {"provider": (await _embedding_label(ctx)), "dim": len(vector)},
+    }
+
+
+async def _embedding_label(ctx: Ctx) -> str:
+    from ..providers.embeddings import resolve
+
+    embedder = resolve(ctx.settings)
+    return f"{embedder.provider_id}/{embedder.model}" if embedder else "none"
+
+
+@router.post("/spans/{span_id}/embed")
+async def embed_span(span_id: str, ctx: Ctx = Depends(get_ctx)) -> dict:
+    """Embed one span's payload so it becomes searchable."""
+    ctx.principal.require("write")
+    from ..providers.embeddings import NotConfigured, embed_many, span_text
+
+    span = await spans_repo.get_span(ctx.db, ctx.project_id, span_id)
+    if not span:
+        raise not_found("Span")
+    payload = await spans_repo.get_span_payload(ctx.db, ctx.project_id, span_id)
+    text = span_text(payload, span["name"])
+    if not text:
+        raise Problem(400, "Nothing to embed", "This span has no captured content (capture policy).")
+    try:
+        vector = (await embed_many(ctx.settings, [text]))[0]
+    except NotConfigured as exc:
+        raise Problem(409, "Semantic search unavailable", str(exc)) from exc
+
+    literal = "[" + ",".join(f"{value:.6f}" for value in vector) + "]"
+    await ctx.db.execute(
+        """INSERT INTO span_embeddings (project_id, span_id, model, embedding)
+           VALUES (%s::uuid, %s, %s, %s::vector)
+           ON CONFLICT (project_id, span_id)
+           DO UPDATE SET embedding = EXCLUDED.embedding, model = EXCLUDED.model, created_at = now()""",
+        (ctx.project_id, span_id, await _embedding_label(ctx), literal),
+    )
+    return {"embedded": True, "dim": len(vector), "span_id": span_id}

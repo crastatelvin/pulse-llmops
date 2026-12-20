@@ -3,8 +3,19 @@ import { useMemo, useRef, useState } from "react";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { CompactHeader, Screen } from "../components/Screen";
-import { Badge, Button, EmptyState, ErrorState, Input, Panel, Select, Skeleton, StatusDot } from "../components/ui";
-import { useFacets, useSpans } from "../lib/queries";
+import {
+  Badge,
+  Button,
+  EmptyState,
+  ErrorState,
+  Input,
+  Panel,
+  PanelHeader,
+  Select,
+  Skeleton,
+  StatusDot,
+} from "../components/ui";
+import { useFacets, useSemanticSearch, useSpans } from "../lib/queries";
 import { useRange } from "../components/Shell";
 import { KIND_COLOR, ago, clock, ms, num, truncate, usd } from "../lib/format";
 import type { Span } from "../lib/api";
@@ -26,6 +37,9 @@ export function ExplorerPage() {
   const range = useRange(search?.range);
   const [sort, setSort] = useState("-start_time");
   const [selected, setSelected] = useState<string | null>(null);
+  const [semanticOpen, setSemanticOpen] = useState(false);
+  const [semanticQuery, setSemanticQuery] = useState("");
+  const semantic = useSemanticSearch();
   const scrollRef = useRef<HTMLDivElement>(null);
 
   const filters = useMemo(
@@ -138,6 +152,13 @@ export function ExplorerPage() {
           <option value="error">error</option>
         </Select>
         <div className="ml-auto flex items-center gap-1.5">
+          <Button
+            onClick={() => setSemanticOpen((value) => !value)}
+            aria-pressed={semanticOpen}
+            variant={semanticOpen ? "primary" : "outline"}
+          >
+            Semantic
+          </Button>
           <span className="label">sort</span>
           <Select value={sort} onChange={(event) => setSort(event.target.value)} aria-label="Sort order" className="w-[150px]">
             <option value="-start_time">newest first</option>
@@ -166,6 +187,71 @@ export function ExplorerPage() {
             {rows.length} rows{spans.data?.next_cursor ? "+" : ""} · {range.label}
           </span>
         </div>
+      ) : null}
+
+      {semanticOpen ? (
+        <Panel className="mb-2">
+          <PanelHeader
+            title="Semantic search"
+            subtitle="nearest spans by embedding similarity, not keyword match"
+            actions={
+              <Button
+                variant="primary"
+                disabled={!semanticQuery.trim() || semantic.isPending}
+                onClick={() => semantic.mutate({ query: semanticQuery, limit: 10 })}
+              >
+                {semantic.isPending ? "Searching…" : "Search"}
+              </Button>
+            }
+          />
+          <div className="px-3 pb-3">
+            <Input
+              value={semanticQuery}
+              onChange={(event) => setSemanticQuery(event.target.value)}
+              placeholder="e.g. customer complaining about a double charge"
+              onKeyDown={(event) => {
+                if (event.key === "Enter" && semanticQuery.trim()) {
+                  semantic.mutate({ query: semanticQuery, limit: 10 });
+                }
+              }}
+              aria-label="Semantic query"
+            />
+            {semantic.isError ? (
+              <div className="mt-2 rounded-[6px] border border-[color-mix(in_oklab,var(--color-warn)_35%,transparent)] bg-[color-mix(in_oklab,var(--color-warn)_8%,transparent)] p-2 text-[11.5px] leading-relaxed text-[var(--color-ink-2)]">
+                <span className="font-mono text-[10px] uppercase tracking-wide text-[var(--color-warn)]">
+                  semantic search unavailable
+                </span>
+                <div className="mt-1">{(semantic.error as Error).message}</div>
+              </div>
+            ) : null}
+            {semantic.data ? (
+              semantic.data.count ? (
+                <ul className="mt-2 divide-y divide-[var(--color-line)]">
+                  {semantic.data.items.map((hit) => (
+                    <li key={hit.span_id} className="flex items-center gap-2 py-1.5">
+                      <span className="w-[42px] shrink-0 font-mono text-[10.5px] text-[var(--color-ok)]">
+                        {(hit.similarity * 100).toFixed(0)}%
+                      </span>
+                      <StatusDot status={hit.status} />
+                      <span className="min-w-0 flex-1 truncate font-mono text-[11.5px]">{hit.name}</span>
+                      <span className="hidden text-[10.5px] text-[var(--color-ink-3)] sm:inline">{hit.model ?? "—"}</span>
+                      <Button
+                        variant="ghost"
+                        onClick={() => navigate({ to: "/traces/$traceId" as never, params: { traceId: hit.trace_id } as never })}
+                      >
+                        trace
+                      </Button>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <div className="mt-2 text-[11.5px] text-[var(--color-ink-3)]">
+                  No indexed spans yet — embed a span first (POST /v1/spans/&#123;id&#125;/embed).
+                </div>
+              )
+            ) : null}
+          </div>
+        </Panel>
       ) : null}
 
       {spans.isError ? <ErrorState error={spans.error as Error} onRetry={() => spans.refetch()} /> : null}

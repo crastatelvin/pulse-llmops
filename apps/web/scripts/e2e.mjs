@@ -83,6 +83,13 @@ async function main() {
   const rows = await page.locator('[role="row"]').count();
   check("trace explorer lists spans", rows > 1, `${rows - 1} rows`);
 
+  await page.getByRole("button", { name: "Semantic", exact: true }).click();
+  await page.waitForTimeout(500);
+  check(
+    "semantic panel opens with an honest state",
+    await page.getByText("Semantic search", { exact: false }).first().isVisible(),
+  );
+
   await page.locator('[role="row"]').nth(1).dblclick();
   await page.waitForTimeout(1500);
   check("trace detail opens", /\/traces\/[0-9a-f-]{36}/.test(page.url()), page.url().split("/").pop());

@@ -8,7 +8,7 @@
 OTLP-native ingest · server-side cost · sampled evaluations · deduplicated alerting
 
 [![CI](https://github.com/crastatelvin/pulse-llmops/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/crastatelvin/pulse-llmops/actions/workflows/ci.yml)
-[![tests](https://img.shields.io/badge/tests-102%20passing%20%2B%2021%20e2e-34d399?style=for-the-badge)](apps/api/tests)
+[![tests](https://img.shields.io/badge/tests-111%20passing%20%2B%2022%20e2e-34d399?style=for-the-badge)](apps/api/tests)
 [![license](https://img.shields.io/badge/license-MIT-3b82f6?style=for-the-badge)](LICENSE)
 
 [![Python](https://img.shields.io/badge/Python-3.12+-3776AB?style=for-the-badge&logo=python&logoColor=white)](apps/api)
@@ -48,6 +48,8 @@ no Redis, no broker, no vendor in the request path.
 | **Quality** | 9 deterministic checkers + sampled LLM judges whose own calls are traced. Deterministic hash sampling. |
 | **Alerts** | One incident per breach, deduplicated by rule + group, silenceable, auto-resolving, HMAC-signed webhooks. |
 | **Agents** | An MCP server exposes 8 read tools, so an agent can ask about its own telemetry. |
+| **Search** | Trigram full-text always; **semantic k-NN over pgvector** when an embedding model is configured — and an explicit "unavailable, here is how to fix it" when not. |
+| **Retention** | Cold partitions are exported to Parquet, **read back and verified**, then dropped. |
 
 ## Quick start
 
@@ -228,6 +230,24 @@ over a million rows (which alone cost ~350 ms).
 OpenAPI 3.1 at **/docs**. Errors are RFC 9457 `problem+json`. Lists are keyset-paginated and share one
 filter DSL: `from, to, model, provider, status, kind, session_id, user_id, q, min_cost, max_cost, min_latency, max_latency, attr=k:v, sort, limit, cursor`.
 
+## Semantic search — with an honest failure mode
+
+`POST /v1/spans/semantic-search` embeds the query and does k-NN over `span_embeddings` (pgvector, HNSW).
+`POST /v1/spans/{id}/embed` indexes one span's captured content.
+
+It needs an embedding model, and says so plainly. With none configured, or with one that is not
+answering, the API returns **503 with the exact options** rather than quietly running a keyword search
+under a semantic name:
+
+```bash
+ollama pull nomic-embed-text        # 768 dims, no credential
+# or: PULSE_OPENAI_API_KEY=... (text-embedding-3-small at 768 dims)
+curl localhost:8080/v1/embeddings/status
+```
+
+The Explorer exposes the same thing: a **Semantic** toggle that searches when it can and states the
+reason, plus the remedies, when it cannot.
+
 ## Retention — export, verify, then drop
 
 Daily partitions older than a project's `retention_days` are written to Parquet, **read back and
@@ -272,7 +292,7 @@ make bench       # the performance table above
 make e2e         # Playwright (driver + screenshots)
 ```
 
-102 tests (89 API + 8 Python SDK + 5 TypeScript SDK) plus **21 browser assertions** in `make e2e`, which
+111 tests (98 API + 8 Python SDK + 5 TypeScript SDK) plus **22 browser assertions** in `make e2e`, which
 also fails on any console error or 404. CI runs ruff, migrations and the API suite against a
 `pgvector/pg18` service, plus a web typecheck and build.
 
@@ -281,9 +301,9 @@ also fails on any console error or 404. CI runs ruff, migrations and the API sui
 Production-grade: ingest correctness and idempotency, the cost engine, the data model and its
 indexes, auth and scoping, the benchmarked query paths, the SDK's fail-open behaviour.
 
-Not finished: semantic search over payloads (the pgvector schema is in place, embeddings are not wired
-to a provider yet), and horizontal scale beyond one Postgres instance — the path to ClickHouse is
-documented in the ADRs rather than pretended away.
+Not finished: horizontal scale beyond one Postgres instance (the ClickHouse path is documented in the
+ADRs rather than pretended away), and an embedding backfill job that indexes historical spans
+automatically — today you index a span explicitly or from a screen.
 
 ## Documentation
 

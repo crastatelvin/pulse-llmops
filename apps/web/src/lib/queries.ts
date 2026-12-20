@@ -69,6 +69,12 @@ export const useSpanScores = (id: string | null) =>
     enabled: Boolean(id),
   });
 
+export const useSemanticSearch = () =>
+  useMutation({ mutationFn: (input: { query: string; limit?: number }) => api.semanticSearch(input) });
+
+export const useEmbeddingsStatus = () =>
+  useQuery({ queryKey: ["embeddings-status"], queryFn: () => api.embeddingsStatus(), staleTime: 60000 });
+
 export const useFacets = (hours: number) =>
   useQuery({ queryKey: qk.facets(hours), queryFn: () => api.facets(hours), staleTime: 30000 });
 

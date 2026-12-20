@@ -94,6 +94,11 @@ class Settings(BaseSettings):
     llamacpp_base_url: str = "http://127.0.0.1:8081/v1"
     custom_base_url: str = ""
 
+    # Embeddings (semantic search over span payloads)
+    embedding_provider: str = "auto"
+    embedding_model: str = ""
+    embedding_dim: int = 768
+
     # Selection
     default_provider: str = "auto"
     default_model: str = "llama-3.1-8b-instant"
