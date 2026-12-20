@@ -39,7 +39,7 @@ async def list_providers(
     head, items = entries[0], entries[1:]
     return {
         "active": head["active"],
-        "mocked": head["active_mocked"],
+        "configured": head["active_configured"],
         "reason": head["reason"],
         "items": items,
     }
@@ -55,7 +55,7 @@ async def refresh(ctx: Ctx = Depends(get_ctx)) -> dict:
     return {
         "ok": True,
         "active": head["active"],
-        "mocked": head["active_mocked"],
+        "configured": head["active_configured"],
         "reason": head["reason"],
     }
 
@@ -141,7 +141,6 @@ async def test_provider(
         "ok": True,
         "provider": provider_id,
         "model": response.model,
-        "mocked": response.mocked,
         "output": response.text[:400],
         "latency_ms": round(response.latency_ms, 1),
     }

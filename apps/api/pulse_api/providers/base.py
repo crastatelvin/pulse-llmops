@@ -50,7 +50,6 @@ class LLMResponse:
     output_tokens: int
     latency_ms: float
     finish_reason: str = "stop"
-    mocked: bool = False
     raw: dict[str, Any] | None = None
 
     @property
@@ -93,3 +92,20 @@ class ProviderError(RuntimeError):
         self.provider = provider
         self.status = status
         super().__init__(f"{provider}: {message}")
+
+
+class NoProviderConfigured(ProviderError):
+    """No model provider is available.
+
+    Raised instead of falling back to a fabricated model: a response produced by
+    a fake is worse than an honest error, because it looks real.
+    """
+
+    def __init__(self, reason: str = "", remedies: list[str] | None = None) -> None:
+        self.remedies = remedies or [
+            "set PULSE_GROQ_API_KEY (or OPENAI/ANTHROPIC/GOOGLE/MISTRAL) in the environment",
+            "or run a local model: ollama pull llama3.1, then re-probe the Providers screen",
+            "or point PULSE_VLLM_BASE_URL / PULSE_LMSTUDIO_BASE_URL at an OpenAI-compatible server",
+        ]
+        detail = reason or "no provider is configured"
+        super().__init__("no_provider", f"{detail}. " + "; ".join(self.remedies))

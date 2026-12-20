@@ -6,6 +6,7 @@ import time
 import uuid
 from datetime import UTC, datetime, timedelta
 
+from tests import fakes
 from tests.conftest import TEST_CRED, cred_body
 
 
@@ -327,7 +328,8 @@ def test_metrics_summary_and_timeseries(client, account):
 
 
 # --- evals & alerts --------------------------------------------------------
-def test_evaluator_runs_and_scores_are_stored(client, account):
+def test_evaluator_runs_and_scores_are_stored(client, account, monkeypatch):
+    fakes.install(monkeypatch)
     body = otlp_body([otlp_span()])
     client.post(
         "/v1/traces",
@@ -351,7 +353,7 @@ def test_evaluator_runs_and_scores_are_stored(client, account):
     assert scores and scores[0]["evaluator"] == "latency-budget"
 
 
-def test_llm_judge_traces_its_own_call(client, account):
+def test_llm_judge_traces_its_own_call(client, account, monkeypatch):
     body = otlp_body([otlp_span()])
     client.post(
         "/v1/traces",
@@ -359,6 +361,7 @@ def test_llm_judge_traces_its_own_call(client, account):
         headers={**account["headers"], "content-type": "application/json"},
     )
     flush(client)
+    fakes.install(monkeypatch)
     evaluator = client.post(
         "/v1/evaluators",
         headers=account["headers"],
@@ -379,7 +382,8 @@ def test_llm_judge_traces_its_own_call(client, account):
     assert judge_spans, "the judge's own model call must be traced"
 
 
-def test_sampling_zero_judges_nothing(client, account):
+def test_sampling_zero_judges_nothing(client, account, monkeypatch):
+    fakes.install(monkeypatch)
     evaluator = client.post(
         "/v1/evaluators",
         headers=account["headers"],
@@ -456,7 +460,8 @@ def test_webhook_signature(client, account, monkeypatch):
     assert sign(b'{"a":1}', "s") == sign(b'{"a":1}', "s")
 
 
-def test_dataset_run_produces_a_scored_experiment(client, account):
+def test_dataset_run_produces_a_scored_experiment(client, account, monkeypatch):
+    fakes.install(monkeypatch)
     """The run endpoint actually calls a provider — exercises the async path."""
     dataset = client.post("/v1/datasets", headers=account["headers"], json={"name": "regression"}).json()
     for text in ("my refund is late", "the invoice is wrong"):
@@ -482,7 +487,8 @@ def test_dataset_run_produces_a_scored_experiment(client, account):
     assert experiments[0]["summary"].get("provider")
 
 
-def test_experiment_compare_reports_a_verdict(client, account):
+def test_experiment_compare_reports_a_verdict(client, account, monkeypatch):
+    fakes.install(monkeypatch)
     dataset = client.post("/v1/datasets", headers=account["headers"], json={"name": "compare"}).json()
     client.post(
         f"/v1/datasets/{dataset['id']}/items",
@@ -508,13 +514,14 @@ def test_experiment_compare_reports_a_verdict(client, account):
     assert "ci_low" in body["stats"]
 
 
-def test_playground_records_integer_token_counts(client, account):
+def test_playground_records_integer_token_counts(client, account, monkeypatch):
     """Regression: the playground once wrote a string into output_tokens,
     which made every batch containing that span fail to insert."""
+    fakes.install(monkeypatch)
     stream = client.post(
         "/v1/playground/stream",
         headers=account["headers"],
-        json={"prompt": "say ready", "model": "mock-small"},
+        json={"prompt": "say ready", "model": "stub-model"},
     )
     assert stream.status_code == 200
     flush(client, 1.2)
@@ -527,8 +534,31 @@ def test_playground_records_integer_token_counts(client, account):
     assert isinstance(spans[0]["input_tokens"], int)
 
 
+def test_model_endpoints_refuse_to_invent_an_answer(client, account):
+    """With no provider, the API says so — it never fabricates a completion."""
+    stream = client.post(
+        "/v1/playground/stream",
+        headers=account["headers"],
+        json={"prompt": "hello", "model": "anything"},
+    )
+    assert stream.status_code == 503
+    detail = stream.json()["detail"]
+    assert "provider" in detail.lower()
+    assert "PULSE_GROQ_API_KEY" in detail, "the error must name the fix"
+
+    judge = client.post(
+        "/v1/evaluators",
+        headers=account["headers"],
+        json={"name": "needs-a-model", "kind": "llm_judge", "config": {"rubric": "good"}, "sampling_bp": 10000},
+    ).json()
+    report = client.post(f"/v1/evaluators/{judge['id']}/run", headers=account["headers"]).json()
+    assert report["judged"] == 0
+    assert report["failed"] == 0, "no provider is a configuration state, not a crash"
+
+
 # --- prompts ---------------------------------------------------------------
-def test_prompt_versioning_rendering_and_ab(client, account):
+def test_prompt_versioning_rendering_and_ab(client, account, monkeypatch):
+    fakes.install(monkeypatch)
     prompt = client.post("/v1/prompts", headers=account["headers"], json={"name": "reply"}).json()
     version = client.post(
         f"/v1/prompts/{prompt['id']}/versions",
@@ -560,17 +590,6 @@ def test_prompt_versioning_rendering_and_ab(client, account):
 
 
 # --- demo & stream ---------------------------------------------------------
-def test_demo_generator_creates_agent_traces(client, account):
-    response = client.post("/v1/demo/generate", headers=account["headers"], json={"traces": 2})
-    assert response.status_code == 202
-    assert response.json()["spans"] == 8
-    flush(client)
-    agents = client.get(
-        "/v1/spans", headers=account["headers"], params={"kind": "agent", "limit": 5}
-    ).json()["items"]
-    assert agents and agents[0]["attributes"].get("pulse.demo") == "true"
-
-
 def test_sse_requires_credentials(client):
     response = client.get("/v1/stream")
     assert response.status_code == 401

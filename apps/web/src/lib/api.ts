@@ -199,9 +199,10 @@ export interface ProviderInfo {
 }
 
 export interface ProviderCatalog {
-  active: string;
-  mocked: boolean;
+  active: string | null;
+  configured: boolean;
   reason: string;
+  remedies?: string[];
   items: ProviderInfo[];
 }
 
@@ -209,7 +210,6 @@ export interface ProviderTestResult {
   ok: boolean;
   provider: string;
   model: string;
-  mocked?: boolean;
   output?: string;
   latency_ms?: number;
   input_tokens?: number;
@@ -254,7 +254,6 @@ export interface PromptRunResult {
   version_id: string;
   model: string;
   provider: string;
-  mocked: boolean;
   output: string;
   latency_ms: number;
   cost_usd: number;
@@ -378,19 +377,18 @@ export const auth = {
       { method: "POST", body: JSON.stringify(body) },
     ),
   me: () => request<{ project_id: string; scopes: string[]; role: string; user?: { email: string }; projects?: Project[] }>("/v1/auth/me"),
-  /** Seed the freshly created demo workspace so the dashboard is never empty. */
-  seedDemo: () =>
-    request<{ traces: number; spans: number }>("/v1/demo/generate", {
-      method: "POST",
-      body: JSON.stringify({ traces: 6 }),
-    }),
   switchProject: (project_id: string) =>
     request<{ tokens: Tokens }>("/v1/auth/switch", { method: "POST", body: JSON.stringify({ project_id }) }),
 };
 
 // --- observability ---------------------------------------------------------
 export const api = {
-  version: () => request<{ version: string; semconv_genai: string; provider: { active: string; mocked: boolean; reason: string } }>("/v1/version"),
+  version: () =>
+    request<{
+      version: string;
+      semconv_genai: string;
+      provider: { active: string | null; configured: boolean; reason: string };
+    }>("/v1/version"),
 
   projects: () => request<{ items: Project[] }>("/v1/projects"),
   project: (id: string) => request<Project & { stats: Record<string, number> }>(`/v1/projects/${id}`),
@@ -483,9 +481,10 @@ export const api = {
 
   providers: () => request<ProviderCatalog>("/v1/providers"),
   refreshProviders: () =>
-    request<{ ok: boolean; active: string; mocked: boolean; reason: string }>("/v1/providers/refresh", {
-      method: "POST",
-    }),
+    request<{ ok: boolean; active: string | null; configured: boolean; reason: string }>(
+      "/v1/providers/refresh",
+      { method: "POST" },
+    ),
   providerModels: (id: string) =>
     request<{
       provider: string;
@@ -551,8 +550,10 @@ export const api = {
   testChannel: (id: string) => request<{ ok: boolean; error?: string }>(`/v1/channels/${id}/test`, { method: "POST" }),
   deleteChannel: (id: string) => request<void>(`/v1/channels/${id}`, { method: "DELETE" }),
 
-  demo: (traces = 3) => request<{ queued: boolean; traces: number; spans: number }>("/v1/demo/generate", { method: "POST", body: JSON.stringify({ traces }) }),
-  compare: (body: { prompt: string; models: string[] }) => request<{ results: { model: string; output: string; latency_ms: number; cost_usd: number; mocked: boolean; error: string }[] }>("/v1/playground/compare", { method: "POST", body: JSON.stringify(body) }),
+  compare: (body: { prompt: string; models: string[] }) =>
+    request<{
+      results: { model: string; output: string; latency_ms: number; cost_usd: number; error: string }[];
+    }>("/v1/playground/compare", { method: "POST", body: JSON.stringify(body) }),
 };
 
 export function streamUrl(types = "span,alert,score"): string {

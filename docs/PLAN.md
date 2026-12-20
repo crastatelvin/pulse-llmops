@@ -112,9 +112,9 @@ React 19.3.1 · Vite 8.4.4 · Tailwind 4.3.5 · TanStack Router 1.171 / Query 5.
 
 **Non-goals.** Not an eval-research framework, not a vector database, not a Kubernetes operator, not a ClickHouse clone, not a chat UI.
 
-**Wedge.** Every serious competitor installs as 7 services on Docker/K8s or as SaaS. PULSE is one command on Postgres alone, OTLP-first, agent-aware, demoable with zero keys, and queryable by an agent through MCP.
+**Wedge.** Every serious competitor installs as 7 services on Docker/K8s or as SaaS. PULSE is one command on Postgres alone, OTLP-first, agent-aware, verifiable against real telemetry, and queryable by an agent through MCP.
 
-**Five demoable claims.**
+**Five claims, each provable on a local machine.**
 1. A real OTel-instrumented app produces a trace waterfall.
 2. Span list p95 < 250 ms on 1,000,000 spans.
 3. Ingest ≥ 2,000 spans/s with zero loss on graceful shutdown.
@@ -157,7 +157,10 @@ clients                                           ┌─────────
 
 **Processes:** `pulse-api` (HTTP + SSE), `pulse-worker` (judges, rollups, alert evaluation, retention, exports). They share only Postgres. Cross-worker fanout uses `NOTIFY pulse_events, '<json>'`; every API worker holds one `LISTEN` connection and writes to its own SSE clients. This is what makes N workers correct.
 
-**Provider abstraction** (`providers/`): `mock` (deterministic, always available), `groq`, `openai_compatible`, `anthropic`. The mock provider derives a seeded PRNG from the prompt hash, produces realistic token counts, latency, optional errors and streaming chunks — and every span it produces is stamped `pulse.provider.kind="mock"`, surfaced in the UI.
+**Provider abstraction** (`providers/`): a catalogue of real providers — OpenAI, Anthropic, Google Gemini, Groq,
+Mistral, Together, OpenRouter, DeepSeek, xAI, Cerebras, Fireworks, Azure, plus local runtimes (Ollama, LM Studio,
+vLLM, llama.cpp). When none is configured, model-dependent endpoints return `503` naming the exact fix. There is
+no fallback that fabricates a completion.
 
 ---
 
@@ -203,7 +206,7 @@ pulse-llmops/
 │   │   │   ├── otlp/{mapper,protobuf,json}.py
 │   │   │   ├── ingest/{pipeline,schemas,redact,capture}.py
 │   │   │   ├── cost/{prices,engine}.py
-│   │   │   ├── providers/{base,mock,groq,openai_compat}.py
+│   │   │   ├── providers/{base,openai_compat,anthropic,gemini,ollama,registry}.py
 │   │   │   ├── evals/{checkers,sampling,judge,runner}.py
 │   │   │   ├── alerts/{evaluate,deliver}.py
 │   │   │   ├── stream/{bus,sse}.py
@@ -223,7 +226,7 @@ pulse-llmops/
 │   ├── sdk-py/                  # `pulse` — @observe, wrap_openai, batched, fail-open
 │   └── sdk-ts/                  # same contract for TS/edge
 ├── examples/
-│   ├── otel_app/                # real OTel instrumentation demo (the hero demo)
+│   ├── otel_app/                # real OTel instrumentation, real measured spans
 │   └── support_bot/             # ported v1 example, now via SDK
 ├── scripts/{bench.py,loadtest.py,screenshot.mjs}
 └── .github/workflows/ci.yml
@@ -376,7 +379,7 @@ Versioned prompts, labels, JS-less variable schema (`{{var}}`), token counting p
 Full text via `tsvector` + `pg_trgm` on span name and payload excerpts; semantic k-NN via pgvector HNSW when an embedding provider is configured, with an explicit trigram fallback and a visible note in the UI.
 
 ### 10.8 Cost engine
-Effective-dated per-1M price table (Groq, OpenAI, Anthropic, Google, mock), cache-read/write pricing, project overrides, reconciliation report (`estimated` vs `reported`), attribution per user/session/tag, soft + hard budgets.
+Effective-dated per-1M price table (Groq, OpenAI, Anthropic, Google, Mistral, DeepSeek, xAI, Together), cache-read/write pricing, project overrides, reconciliation report (`estimated` vs `reported`), attribution per user/session/tag, soft + hard budgets.
 
 ### 10.9 SDKs, CLI, MCP
 - **py**: `pulse.init()`, `@observe`, `trace_llm()`, `wrap_openai`, context-var propagation, background batcher, fail-open, `flush()`.
@@ -456,7 +459,7 @@ Graphite surfaces, hairline rules instead of card soup, **one** signal accent, c
 | Perf | seeded 1M spans, §12 table | asserted numbers |
 | Load | `scripts/loadtest.py` | measured 2,241 spans/s at 16×50, 0 lost |
 
-**Rule:** no feature is reported done because code exists — only because a test or a demo proves it.
+**Rule:** no feature is reported done because code exists — only because a test or a real run proves it.
 
 ---
 
@@ -469,7 +472,7 @@ Graphite surfaces, hairline rules instead of card soup, **one** signal accent, c
 | **M2** | Auth & tenancy | register/login/refresh; scoped keys enforced (ingest/read/admin); authed SSE; durable rate limits; audit rows written |
 | **M3** | Shell + explorer | design system + router + filter bar + span table + waterfall + span detail + live tail; axe 0 critical; visual snapshots |
 | **M4** | Analytics | 6 uPlot panels on rollups; breakdowns; cost engine + reconciliation; budget guard; §12 perf numbers met |
-| **M5** | Quality | deterministic evaluators + mock judge scoring end-to-end; hash sampling proven; scores inbox; datasets + experiment compare with significance |
+| **M5** | Quality | deterministic evaluators (no provider needed) + judged scoring with a provider; hash sampling proven; scores inbox; datasets + experiment compare with significance |
 | **M6** | Alerts + prompts | dedup/silence/resolve proven; exactly one webhook per incident with valid HMAC; prompt versions + A/B diff + streaming playground |
 | **M7** | SDKs · MCP · docs | py + ts SDK demos ingest via OTel; MCP answers a real query; `pulse doctor` green; README rewritten with real screenshots; CI fully green |
 
@@ -485,11 +488,11 @@ Graphite surfaces, hairline rules instead of card soup, **one** signal accent, c
 
 | Risk | Handling |
 |---|---|
-| No LLM keys on the box | `mock` provider is first-class and labelled; every AI feature proven twice (mock in CI, real when a key exists) |
+| No LLM keys on the box | model-dependent paths are covered by an in-test provider double; production code has no fake provider, and a missing one is reported as a 503 with the fix |
 | Scope | strictly ordered milestones, each independently demoable; the product is coherent at M3 and M4 |
 | semconv churn | one mapping module, dual-name support, golden fixtures, pinned constant |
 | Postgres-as-OLAP ceiling near ~10M spans | partitions + BRIN + rollups; documented ClickHouse migration path, stated honestly |
-| Flaky judge tests | seeded mock judge in CI, real-judge tests opt-in via `PULSE_TEST_REAL_LLM=1`, tolerance bands |
+| Flaky judge tests | a deterministic in-test provider double in CI, tolerance bands, and the judge's model pinned per evaluator |
 | UI regressions | visual snapshots + axe in CI |
 
 ---

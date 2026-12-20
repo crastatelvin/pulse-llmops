@@ -11,8 +11,8 @@ from pydantic import BaseModel, Field
 
 from ..cost.prices import compute_cost, estimate_tokens
 from ..deps import Ctx, get_ctx
-from ..errors import bad_request, not_found
-from ..providers import get_provider
+from ..errors import Problem, bad_request, not_found
+from ..providers import NoProviderConfigured, get_provider
 from ..providers.base import LLMRequest
 from ..repo import auth as auth_repo
 
@@ -218,7 +218,10 @@ async def _resolve_version(
 
 
 async def _run(ctx: Ctx, version: dict[str, Any], body: RunIn) -> dict:
-    provider = await get_provider(ctx.settings)
+    try:
+        provider = await get_provider(ctx.settings)
+    except NoProviderConfigured as exc:
+        raise Problem(503, "No model provider configured", str(exc)) from exc
     model = body.model or (version.get("model_params") or {}).get("model") or ctx.settings.default_model
     messages = render(version["messages"] or [], body.inputs)
     response = await provider.complete(
@@ -234,7 +237,6 @@ async def _run(ctx: Ctx, version: dict[str, Any], body: RunIn) -> dict:
         "version_id": version["id"],
         "model": response.model,
         "provider": response.provider,
-        "mocked": response.mocked,
         "output": response.text,
         "latency_ms": round(response.latency_ms, 1),
         "input_tokens": in_tok,

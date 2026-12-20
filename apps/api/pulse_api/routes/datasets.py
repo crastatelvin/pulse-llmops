@@ -15,8 +15,8 @@ from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel, Field
 
 from ..deps import Ctx, get_ctx
-from ..errors import not_found
-from ..providers import get_provider
+from ..errors import Problem, not_found
+from ..providers import NoProviderConfigured, get_provider
 from ..providers.base import LLMRequest
 
 router = APIRouter(prefix="/v1", tags=["datasets"])
@@ -133,7 +133,10 @@ async def run_experiment(dataset_id: str, body: RunIn, ctx: Ctx = Depends(get_ct
     if not items:
         raise not_found("Dataset items")
 
-    provider = await get_provider(ctx.settings)
+    try:
+        provider = await get_provider(ctx.settings)
+    except NoProviderConfigured as exc:
+        raise Problem(503, "No model provider configured", str(exc)) from exc
     model = body.model or ctx.settings.default_model
     messages_template: list[dict[str, Any]] | None = None
     if body.prompt_version_id:
@@ -197,7 +200,6 @@ async def run_experiment(dataset_id: str, body: RunIn, ctx: Ctx = Depends(get_ct
         "items": len(items),
         "mean_score": round(sum(scores) / len(scores), 4) if scores else 0.0,
         "provider": provider.name,
-        "mocked": provider.name == "mock",
     }
     await ctx.db.execute(
         "UPDATE experiments SET status = 'finished', finished_at = now(), summary = %s::jsonb WHERE id = %s::uuid",

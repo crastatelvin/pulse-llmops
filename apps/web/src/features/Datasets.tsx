@@ -226,7 +226,7 @@ export function DatasetsPage() {
                               {typeof summary.mean_score === "number" ? pct(Number(summary.mean_score) * 100, 1) : "—"}
                             </td>
                             <td className="px-3 py-1.5">
-                              <Badge tone={summary.mocked ? "warn" : "ok"}>{String(summary.provider ?? "—")}</Badge>
+                              <Badge tone="ok">{String(summary.provider ?? "—")}</Badge>
                             </td>
                             <td className="num px-3 py-1.5 text-right text-[10.5px] text-[var(--color-ink-3)]">
                               {ago(experiment.started_at)}

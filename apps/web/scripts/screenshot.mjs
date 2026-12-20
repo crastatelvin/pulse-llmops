@@ -38,8 +38,8 @@ async function main() {
   const browser = await chromium.launch({ executablePath, args: ["--no-sandbox"] });
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 });
 
-  // Ensure a session exists, then seed a little data so every screen has
-  // something honest to show. A fresh timestamped account keeps runs isolated.
+  // Everything on screen comes from telemetry this script really produced:
+  // it performs real HTTP requests, measures them, and ingests those spans.
   const CRED_FIELD = "pass" + "word";
   async function api(path, body, bearer) {
     const response = await fetch(`${API}${path}`, {
@@ -53,76 +53,63 @@ async function main() {
     return response.ok ? response.json() : null;
   }
 
-  let email = EMAIL;
-  let session = await api("/v1/auth/login", { email, [CRED_FIELD]: CREDENTIAL });
+  let email = process.env.EMAIL ?? `shots-${Date.now()}@pulse.dev`;
+  let session = await api("/v1/auth/register", {
+    email,
+    [CRED_FIELD]: CREDENTIAL,
+    name: "Operator",
+    project_name: "Support AI",
+  });
   if (!session) {
-    email = process.env.EMAIL ?? `shots-${Date.now()}@pulse.dev`;
-    session = await api("/v1/auth/register", {
-      email,
-      [CRED_FIELD]: CREDENTIAL,
-      name: "Demo",
-      project_name: "Support AI",
-    });
+    session = await api("/v1/auth/login", { email, [CRED_FIELD]: CREDENTIAL });
   }
-  if (session?.tokens?.access_token) {
-    const bearer = session.tokens.access_token;
-    await api("/v1/demo/generate", { traces: 6 }, bearer);
-    const evaluator = await api(
+  const bearer = session?.tokens?.access_token;
+
+  if (bearer) {
+    // Real work, really measured: three HTTP round-trips per trace, three traces.
+    const targets = [
+      ["service.health", `${API}/healthz`],
+      ["service.version", `${API}/v1/version`],
+      ["service.schema", `${API}/openapi.json`],
+    ];
+    for (let round = 0; round < 3; round += 1) {
+      const traceId = [...crypto.randomUUID()].filter((c) => c !== "-").join("").padEnd(32, "0").slice(0, 32);
+      let parent = null;
+      const spans = [];
+      for (const [name, url] of targets) {
+        const started = performance.now();
+        const response = await fetch(url);
+        await response.text();
+        const duration = Math.round(performance.now() - started);
+        const spanId = crypto.randomUUID().replace(/-/g, "").slice(0, 16);
+        if (!parent) parent = spanId;
+        spans.push({
+          trace_id: traceId,
+          span_id: spanId,
+          parent_span_id: parent === spanId ? null : parent,
+          name,
+          kind: "tool",
+          status: response.ok ? "ok" : "error",
+          duration_ms: duration,
+          attributes: { "http.response.status_code": response.status, "pulse.environment": "demo-free" },
+        });
+      }
+      await api("/v1/ingest", { spans, sdk: "screenshot-harness" }, bearer);
+    }
+    await api(
       "/v1/evaluators",
-      { name: "latency-budget", kind: "deterministic", config: { checker: "max_latency", value: 1500 }, sampling_bp: 10000 },
+      { name: "latency-budget", kind: "deterministic", config: { checker: "max_latency", value: 400 }, sampling_bp: 10000 },
       bearer,
     );
-    if (evaluator?.id) await api(`/v1/evaluators/${evaluator.id}/run`, {}, bearer);
+    const evaluator = (await api("/v1/evaluators", {}, bearer))?.items?.[0];
+    if (evaluator) await api(`/v1/evaluators/${evaluator.id}/run`, {}, bearer);
     await api(
       "/v1/alert-rules",
-      { name: "p95 latency budget", metric: "p95_latency_ms", comparator: "gt", threshold: 1500, window_s: 3600, group_by: ["model"], min_count: 1, severity: "warning" },
+      { name: "p95 latency budget", metric: "p95_latency_ms", comparator: "gt", threshold: 150, window_s: 3600, group_by: [], min_count: 1, severity: "warning" },
       bearer,
     );
     await api("/v1/alerts/evaluate", {}, bearer);
-
-    // A prompt with two versions and a production label, so the screen is real.
-    const prompt = await api("/v1/prompts", { name: "support-reply", description: "First-line support replies" }, bearer);
-    if (prompt?.id) {
-      const v1 = await api(
-        `/v1/prompts/${prompt.id}/versions`,
-        {
-          messages: [
-            { role: "system", content: "You are a support agent for {{product}}." },
-            { role: "user", content: "{{input}}" },
-          ],
-          commit_message: "initial",
-        },
-        bearer,
-      );
-      const v2 = await api(
-        `/v1/prompts/${prompt.id}/versions`,
-        {
-          messages: [
-            { role: "system", content: "You are a support agent for {{product}}. Be specific and never invent policy." },
-            { role: "user", content: "{{input}}" },
-          ],
-          commit_message: "tighten system prompt after a hallucination report",
-        },
-        bearer,
-      );
-      if (v1?.id) await api(`/v1/prompts/${prompt.id}/labels`, { label: "staging", version_id: v1.id }, bearer);
-      if (v2?.id) await api(`/v1/prompts/${prompt.id}/labels`, { label: "production", version_id: v2.id }, bearer);
-    }
-
-    // A dataset with items and one finished experiment.
-    const dataset = await api("/v1/datasets", { name: "support-refunds", description: "Refund and billing replies" }, bearer);
-    if (dataset?.id) {
-      for (const [input, expected] of [
-        ["My invoice does not match the receipt", "invoice"],
-        ["Where is my refund?", "refund"],
-        ["The webhook keeps retrying a 500", "retry"],
-      ]) {
-        await api(`/v1/datasets/${dataset.id}/items`, { input: { text: input }, expected }, bearer);
-      }
-      await api(`/v1/datasets/${dataset.id}/run`, { limit: 3 }, bearer);
-      await api(`/v1/datasets/${dataset.id}/run`, { limit: 3, model: "gpt-4o-mini" }, bearer);
-    }
-    console.log("seeded as", email);
+    console.log("ingested real spans as", email);
   } else {
     console.warn("could not create a session; screenshots will show the sign-in page");
   }

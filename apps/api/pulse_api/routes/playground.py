@@ -1,16 +1,14 @@
-"""Playground (streaming), model comparison, and the demo trace generator.
+"""Playground: streamed completions and model comparison.
 
-The demo generator makes the product immediately legible: it fabricates
-realistic multi-span agent traces through the *same* ingest path as real
-telemetry (so nothing on screen is a shortcut), and labels every span with
-``pulse.demo=true`` so demo data can never be mistaken for production data.
+Every run goes through a real provider and is recorded as a span. With no
+provider configured the endpoints return 503 with the setup options — PULSE does
+not generate a plausible-looking fake answer.
 """
 
 from __future__ import annotations
 
 import hashlib
 import json
-import random
 import time
 import uuid
 from collections.abc import AsyncIterator
@@ -23,19 +21,13 @@ from pydantic import BaseModel, Field
 
 from ..cost.prices import compute_cost, estimate_tokens
 from ..deps import Ctx, get_ctx
-from ..ingest.pipeline import SpanRecord
-from ..providers import get_provider
+from ..errors import Problem
+from ..providers import NoProviderConfigured, get_provider
 from ..providers.base import LLMMessage, LLMRequest
+from ..records import SpanRecord
 
 router = APIRouter(prefix="/v1", tags=["playground"])
 
-DEMO_TICKETS = (
-    "Customer says the login link expired immediately after receiving it. Draft a response.",
-    "User reports an invoice mismatch between the dashboard and the emailed receipt.",
-    "Enterprise client asks for an ETA on the API latency fix after this morning's incident.",
-    "A webhook keeps retrying a 500 and the customer wants to know whether to disable it.",
-    "Ask the customer for the trace id and confirm the retry behaviour we expect.",
-)
 
 
 class PlayIn(BaseModel):
@@ -53,14 +45,6 @@ class CompareIn(BaseModel):
     temperature: float = 0.2
 
 
-class DemoIn(BaseModel):
-    traces: int = Field(default=3, ge=1, le=50)
-    error_rate: float = Field(default=0.08, ge=0, le=1)
-    models: list[str] = Field(
-        default_factory=lambda: ["llama-3.1-8b-instant", "llama-3.3-70b-versatile"]
-    )
-
-
 def _sse(event: str, data: dict[str, Any]) -> str:
     return f"event: {event}\ndata: {json.dumps(data, default=str)}\n\n"
 
@@ -75,7 +59,10 @@ async def stream(
     request: Request, body: PlayIn, ctx: Ctx = Depends(get_ctx)
 ) -> StreamingResponse:
     ctx.principal.require("write")
-    provider = await get_provider(ctx.settings, body.provider)
+    try:
+        provider = await get_provider(ctx.settings, body.provider)
+    except NoProviderConfigured as exc:
+        raise Problem(503, "No model provider configured", str(exc)) from exc
     model = body.model or ctx.settings.default_model
     messages: list[LLMMessage] = []
     if body.system:
@@ -178,7 +165,10 @@ async def stream(
 @router.post("/playground/compare")
 async def compare(body: CompareIn, ctx: Ctx = Depends(get_ctx)) -> dict:
     ctx.principal.require("write")
-    provider = await get_provider(ctx.settings)
+    try:
+        provider = await get_provider(ctx.settings)
+    except NoProviderConfigured as exc:
+        raise Problem(503, "No model provider configured", str(exc)) from exc
     results = []
     for model in body.models:
         llm_request = LLMRequest(
@@ -214,140 +204,3 @@ async def compare(body: CompareIn, ctx: Ctx = Depends(get_ctx)) -> dict:
                 }
             )
     return {"results": results, "provider": provider.name}
-
-
-def _demo_span(
-    *,
-    project_id: str,
-    trace_id: str,
-    session_id: str,
-    user_id: str,
-    name: str,
-    kind: str,
-    started: datetime,
-    offset_ms: int,
-    duration_ms: int,
-    extra: dict[str, Any] | None = None,
-) -> SpanRecord:
-    start = started + timedelta(milliseconds=offset_ms)
-    span_id = hashlib.sha256(f"{trace_id}:{name}:{offset_ms}".encode()).hexdigest()[:16]
-    fields: dict[str, Any] = {
-        "project_id": project_id,
-        "trace_id": trace_id,
-        "span_id": span_id,
-        "name": name,
-        "kind": kind,
-        "status": "ok",
-        "start_time": start,
-        "end_time": start + timedelta(milliseconds=duration_ms),
-        "latency_ms": duration_ms,
-        "session_id": session_id,
-        "user_id": user_id,
-        "environment": "production",
-        "attributes": {
-            "pulse.demo": "true",
-            "pulse.source": "demo-generator",
-            **(extra or {}).pop("attributes", {}),
-        },
-    }
-    for key, value in (extra or {}).items():
-        if key != "attributes":
-            fields[key] = value
-    return SpanRecord(**fields)
-
-
-@router.post("/demo/generate", status_code=202)
-async def generate_demo(request: Request, body: DemoIn, ctx: Ctx = Depends(get_ctx)) -> dict:
-    """Create realistic multi-span agent traces through the real ingest path."""
-    ctx.principal.require("ingest")
-    pipeline = getattr(request.app.state, "pipeline", None)
-    if pipeline is None:
-        return {"accepted": 0, "spans": 0, "error": "ingest pipeline unavailable"}
-
-    rng = random.Random(int(time.time()))
-    records: list[SpanRecord] = []
-    now = datetime.now(tz=UTC)
-
-    for index in range(body.traces):
-        trace_id = str(uuid.uuid4())
-        session_id = f"demo-session-{index // 2 + 1}"
-        user_id = f"user-{rng.randint(1, 12)}"
-        model = rng.choice(body.models)
-        provider = "groq"
-        started = now - timedelta(minutes=rng.randint(1, 300), seconds=rng.randint(0, 59))
-        failing = rng.random() < body.error_rate
-        in_tok = rng.randint(180, 900)
-        out_tok = rng.randint(60, 420)
-        cost, _ = compute_cost(provider, model, in_tok, out_tok)
-
-        records.append(
-            _demo_span(
-                project_id=ctx.project_id, trace_id=trace_id, session_id=session_id,
-                user_id=user_id, name="agent.support_workflow", kind="agent",
-                started=started, offset_ms=0, duration_ms=rng.randint(1400, 4200),
-                extra={
-                    "operation": "invoke_agent",
-                    "attributes": {
-                        "gen_ai.agent.name": "support-agent",
-                        "gen_ai.operation.name": "invoke_agent",
-                    },
-                },
-            )
-        )
-        root_id = records[-1].span_id
-        records.append(
-            _demo_span(
-                project_id=ctx.project_id, trace_id=trace_id, session_id=session_id,
-                user_id=user_id, name="retrieval.kb_search", kind="retrieval",
-                started=started, offset_ms=20, duration_ms=rng.randint(60, 260),
-                extra={"operation": "retrieval", "parent_span_id": root_id},
-            )
-        )
-        records.append(
-            _demo_span(
-                project_id=ctx.project_id, trace_id=trace_id, session_id=session_id,
-                user_id=user_id, name=f"gen_ai.client.inference {model}", kind="llm",
-                started=started, offset_ms=300, duration_ms=rng.randint(320, 1800),
-                extra={
-                    "parent_span_id": root_id,
-                    "provider": provider,
-                    "model": model,
-                    "operation": "chat",
-                    "input_tokens": in_tok,
-                    "output_tokens": out_tok,
-                    "cost_usd": float(cost),
-                    "ttft_ms": rng.randint(60, 400),
-                    "payload": {
-                        "input": [{"role": "user", "content": rng.choice(DEMO_TICKETS)}],
-                        "output": "Drafted a reply with the escalation path and the facts to confirm.",
-                    },
-                },
-            )
-        )
-        records.append(
-            _demo_span(
-                project_id=ctx.project_id, trace_id=trace_id, session_id=session_id,
-                user_id=user_id, name="execute_tool.crm_lookup", kind="tool",
-                started=started, offset_ms=900, duration_ms=rng.randint(40, 1800),
-                extra={
-                    "parent_span_id": root_id,
-                    "operation": "execute_tool",
-                    "status": "error" if failing else "ok",
-                    "error_type": "TimeoutError" if failing else None,
-                    "error_message": "crm.lookup exceeded 1500ms" if failing else None,
-                },
-            )
-        )
-
-    accepted = pipeline.submit(records)
-    return {
-        "queued": accepted,
-        "traces": body.traces,
-        "spans": len(records),
-        "error_rate": body.error_rate,
-    }
-
-
-@router.get("/demo/tickets")
-async def demo_tickets() -> dict:
-    return {"tickets": list(DEMO_TICKETS)}

@@ -67,14 +67,6 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
         run: () => navigate({ to: item.to as never }),
       })),
       {
-        id: "demo",
-        label: "Generate demo traces",
-        hint: "seeds realistic agent traces",
-        run: async () => {
-          await api.demo(5);
-        },
-      },
-      {
         id: "theme",
         label: "Toggle theme",
         hint: "dark / light",
@@ -139,7 +131,7 @@ export function Shell({ children }: { children: ReactNode }) {
   const { session, density, theme, setDensity, setTheme, commandOpen, setCommandOpen, setSession } = useStore();
   const location = useRouterState({ select: (state) => state.location });
   const navigate = useNavigate();
-  const [provider, setProvider] = useState<{ active: string; mocked: boolean; reason: string } | null>(null);
+  const [provider, setProvider] = useState<{ active: string | null; configured: boolean; reason: string } | null>(null);
   const gPressed = useRef(false);
 
   const streamState = useStream(
@@ -238,9 +230,18 @@ export function Shell({ children }: { children: ReactNode }) {
           {provider ? (
             <div className="mb-2 rounded-[5px] border border-[var(--color-line)] bg-[var(--color-surface-0)] p-2">
               <div className="label mb-1">model provider</div>
-              <Badge tone={provider.mocked ? "warn" : "ok"}>{provider.active}</Badge>
+              <Badge tone={provider.configured ? "ok" : "warn"}>
+                {provider.configured ? provider.active : "not connected"}
+              </Badge>
               <div className="mt-1 text-[10.5px] leading-snug text-[var(--color-ink-3)]">
-                {provider.mocked ? "deterministic mock — no credentials configured" : "live credentials"}
+                {provider.configured ? "live credentials" : (
+                  <>
+                    no model provider —{" "}
+                    <Link to={"/providers" as never} className="text-[var(--color-signal)]">
+                      connect one
+                    </Link>
+                  </>
+                )}
               </div>
             </div>
           ) : null}

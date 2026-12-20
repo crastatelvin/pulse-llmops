@@ -35,7 +35,7 @@ Legend: `[ ]` not started · `[~]` in progress · `[x]` done & verified
 - [x] `POST /v1/spans/search` + `GET /v1/spans` — 12-facet filter DSL, keyset pagination, allow-listed sort
 - [x] Traces & sessions rollups rebuilt from spans (idempotent, not incremented)
 - [x] Partition bootstrap (`pulse_ensure_partitions`) + worker maintenance
-- [x] `scripts/seed.py` — 1,000,000 spans in 82 s (12k rows/s via COPY)
+- [x] `scripts/bench_dataset.py` — 1,000,000 synthetic rows in 82 s (12k rows/s via COPY, for index sizing only)
 - [x] Bench meets every §12 target (see log below)
 
 ## M2 — Auth & tenancy  ✅
@@ -100,9 +100,9 @@ Legend: `[ ]` not started · `[~]` in progress · `[x]` done & verified
 - [x] Live model discovery per provider + status/test endpoints + Providers screen
 - [x] `packages/sdk-py` — `init`, `@observe`, `span`, `wrap_openai`, batched, fail-open (8 tests)
 - [x] CLI `pulse` — `doctor`, `seed`, `query`, `models`, `init`
-- [x] `examples/sdk_demo.py` — produces a real 12-span trace end to end
+- [x] `examples/otel_app` — real OTel instrumentation of real HTTP work (measured durations)
 - [x] `packages/sdk-ts` — same contract, edge-safe (5 node:test tests)
-- [x] Sign-in screen rebuilt as a product surface with a live trace preview and one-click demo workspace
+- [x] Sign-in screen rebuilt as a product surface with a live trace preview
 - [x] `examples/otel_app` — real OpenTelemetry SDK + OTLP exporter, verified end to end
 - [x] MCP server — 8 read tools over stdio (`packages/mcp-server`), 7/7 smoke checks
 - [x] Worker: partitions, alert evaluation, scheduled evals, retention (Parquet export → verify → drop)
@@ -129,10 +129,10 @@ Legend: `[ ]` not started · `[~]` in progress · `[x]` done & verified
 | M2 | Auth, RBAC, SSE auth, rate limits | 58 pytest tests green (incl. the 401/403 matrix, revoked keys, idempotency, keyset pagination) |
 | M3 | Design system, shell, explorer | 8 screens render; screenshots captured by Playwright from the running app |
 | M4 | Perf on 1,000,000 spans | span list p95 **21.5 ms**, filtered **246.8 ms**, summary **242.1 ms**, timeseries **331.7 ms**, breakdown **316.4 ms**, facets **266.0 ms** — all targets met |
-| M5 | Evals | deterministic + mock judge end-to-end; judge call traceable; sampling deterministic |
+| M5 | Evals | deterministic checkers without a provider; judged scoring with one; judge call traceable; sampling deterministic |
 | M6 | Alerts | fires once, dedups, resolves; webhook signature verified |
 | M7 | Providers | 18 providers; `auto` finds local runtimes by probing; model discovery live; 24 provider tests |
-| M7 | SDK + CLI | `examples/sdk_demo.py` → 12 spans with correct parent links, cost and kinds; `pulse doctor` green |
+| M7 | SDK + CLI | `examples/otel_app` → 12 real spans with parent links and measured durations; `pulse doctor` green |
 | — | Tests | **128 passing** (115 API + 8 py SDK + 5 ts SDK) |
 | M7 | Retention | cold partition → Parquet (zstd) → row count verified → dropped → audit row; 5 tests, including the abort-when-export-fails path |
 | M7 | Semantic search | pgvector k-NN + embeddings via OpenAI-compatible or Ollama endpoints; 9 tests; 503 with remedies when no model is reachable |

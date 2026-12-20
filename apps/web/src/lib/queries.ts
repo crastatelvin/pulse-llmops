@@ -126,10 +126,6 @@ export function useInvalidateAll() {
   return () => client.invalidateQueries();
 }
 
-export function useDemo() {
-  const invalidate = useInvalidateAll();
-  return useMutation({ mutationFn: (traces: number) => api.demo(traces), onSuccess: invalidate });
-}
 
 export function useRunEvaluator() {
   const invalidate = useInvalidateAll();

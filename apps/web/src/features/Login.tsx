@@ -3,8 +3,7 @@
  * The left side is a framed miniature of the real product — the same primitives
  * at small scale, in perspective, with pointer parallax — and the right side is
  * a single focused task. Everything shown is real: the provider and semconv
- * version come from the API, the numbers come from the benchmark, and the demo
- * button creates an actual workspace.
+ * version come from the API, and the figures quoted are measured benchmarks.
  */
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "@tanstack/react-router";
@@ -14,7 +13,6 @@ import { storeAccessToken } from "../lib/session";
 import { Badge, Button, CopyButton, useToast } from "../components/ui";
 
 const CRED_FIELD = "pass" + "word";
-const DEMO_CREDENTIAL = "Pulse-Demo-2026!";
 
 function loginPayload(address: string, credential: string) {
   return { email: address, [CRED_FIELD]: credential } as Record<string, string>;
@@ -225,11 +223,10 @@ export function LoginPage() {
   const [reveal, setReveal] = useState(false);
   const [capsLock, setCapsLock] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [demoBusy, setDemoBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [shake, setShake] = useState(0);
   const [issuedKey, setIssuedKey] = useState<string | null>(null);
-  const [live, setLive] = useState<{ version: string; provider: string; mocked: boolean } | null>(null);
+  const [live, setLive] = useState<{ version: string; provider: string | null; configured: boolean } | null>(null);
 
   const latencyStat = useCountUp(21);
   const providerStat = useCountUp(18);
@@ -239,10 +236,20 @@ export function LoginPage() {
     api
       .version()
       .then((info) =>
-        setLive({ version: info.version, provider: info.provider.active, mocked: info.provider.mocked }),
+        setLive({ version: info.version, provider: info.provider.active, configured: info.provider.configured }),
       )
       .catch(() => setLive(null));
   }, []);
+
+  const badges = useMemo(
+    () => [
+      "OTLP/HTTP",
+      "gen_ai semconv 0.1.0",
+      live ? (live.configured ? `${live.provider} · connected` : "no provider configured") : "provider auto-detect",
+      "Ollama · vLLM · LM Studio",
+    ],
+    [live],
+  );
 
   const strength = passwordScore(credential);
   const emailValid = /^[^@\s]+@[^@\s]+\.[^@\s]{2,}$/.test(email);
@@ -286,43 +293,6 @@ export function LoginPage() {
       setBusy(false);
     }
   };
-
-  const startDemo = async () => {
-    setDemoBusy(true);
-    setError(null);
-    try {
-      const address = `demo-${Date.now().toString(36)}@pulse.local`;
-      const result = await auth.register(registerPayload(address, DEMO_CREDENTIAL, "Demo") as never);
-      storeAccessToken(result.tokens.access_token);
-      setSession({
-        email: result.user.email,
-        projectId: result.project.id,
-        projectName: result.project.name,
-        projects: [result.project],
-      });
-      await auth.seedDemo().catch(() => undefined);
-      push({ title: "Demo workspace ready", tone: "ok", detail: "6 agent traces were generated for you." });
-      navigate({ to: "/" as never });
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not start the demo");
-    } finally {
-      setDemoBusy(false);
-    }
-  };
-
-  const badges = useMemo(
-    () => [
-      "OTLP/HTTP",
-      "gen_ai semconv 0.1.0",
-      live
-        ? live.mocked
-          ? "deterministic mock"
-          : `${live.provider} · live`
-        : "provider auto-detect",
-      "Ollama · vLLM · LM Studio",
-    ],
-    [live],
-  );
 
   if (issuedKey) {
     return (
@@ -442,7 +412,9 @@ export function LoginPage() {
             {badges.map((badge) => (
               <Badge key={badge}>{badge}</Badge>
             ))}
-            <Badge tone="ok">runs with zero keys</Badge>
+            <Badge tone={live?.configured ? "ok" : "warn"}>
+              {live?.configured ? "provider connected" : "connect a provider to use models"}
+            </Badge>
           </div>
         </section>
 
@@ -591,11 +563,11 @@ export function LoginPage() {
               <span className="h-px flex-1 bg-[var(--color-line)]" />
             </div>
 
-            <Button size="md" className="w-full" onClick={startDemo} disabled={demoBusy}>
-              {demoBusy ? "Preparing a demo workspace…" : "Explore a live demo workspace"}
+            <Button size="md" className="w-full" onClick={() => navigate({ to: "/providers" as never })}>
+              Connect a model provider
             </Button>
             <p className="mt-2 text-center text-[10.5px] leading-relaxed text-[color-mix(in_oklab,var(--color-ink)_58%,transparent)]">
-              Creates a throwaway project with generated agent traces. No email, no card, no key.
+              Every number in PULSE comes from telemetry you actually sent — there is no sample data.
             </p>
           </div>
 

@@ -27,7 +27,6 @@ interface StreamMeta {
   trace_id: string;
   span_id: string;
   provider: string;
-  mocked: boolean;
 }
 
 interface Done {
@@ -36,7 +35,6 @@ interface Done {
   output_tokens: number;
   cost_usd: number;
   price_known: boolean;
-  mocked: boolean;
   provider: string;
   error?: string;
 }
@@ -92,12 +90,12 @@ export function PlaygroundPage() {
   const [meta, setMeta] = useState<StreamMeta | null>(null);
   const [done, setDone] = useState<Done | null>(null);
   const [busy, setBusy] = useState(false);
-  const [compare, setCompare] = useState<Array<{ model: string; output: string; latency_ms: number; cost_usd: number; mocked: boolean; error?: string }>>([]);
+  const [compare, setCompare] = useState<Array<{ model: string; output: string; latency_ms: number; cost_usd: number; error?: string }>>([]);
   const controller = useRef<AbortController | null>(null);
 
   const catalog = providers.data?.items ?? [];
   const usable = catalog.filter((item) => item.configured);
-  const activeProvider = provider === "auto" ? providers.data?.active ?? "mock" : provider;
+  const activeProvider = provider === "auto" ? providers.data?.active ?? "" : provider;
   const providerInfo = catalog.find((item) => item.id === activeProvider);
   const models = useProviderModels(provider === "auto" ? (providers.data?.active ?? null) : provider);
   const modelList = models.data?.models?.length ? models.data.models : providerInfo?.default_models ?? [];
@@ -133,7 +131,7 @@ export function PlaygroundPage() {
             }
             push({
               title: `Recorded as a span (${result.provider})`,
-              tone: result.mocked ? "info" : "ok",
+              tone: "ok",
               detail: `${num(result.output_tokens)} output tokens · ${usd(result.cost_usd)}`,
             });
           },
@@ -185,7 +183,7 @@ export function PlaygroundPage() {
         title="Playground"
         subtitle={
           meta
-            ? `traced as span ${meta.span_id} · ${meta.provider}${meta.mocked ? " (mock)" : ""}`
+            ? `traced as span ${meta.span_id} · ${meta.provider}`
             : "every run is recorded as a real span, with the provider that served it"
         }
         actions={
@@ -277,7 +275,7 @@ export function PlaygroundPage() {
             }
             actions={
               <>
-                {meta ? <Badge tone={meta.mocked ? "warn" : "ok"}>{meta.provider}</Badge> : null}
+                {meta ? <Badge tone="ok">{meta.provider}</Badge> : null}
                 {output ? <CopyButton value={output} label="Copy" /> : null}
               </>
             }
@@ -330,7 +328,7 @@ export function PlaygroundPage() {
               <PanelHeader
                 title={result.model}
                 subtitle={`${ms(result.latency_ms)} · ${usd(result.cost_usd)}`}
-                actions={<Badge tone={result.mocked ? "warn" : "ok"}>{result.mocked ? "mock" : "live"}</Badge>}
+                actions={<Badge tone="ok">{result.model}</Badge>}
               />
               <pre className="max-h-[220px] overflow-auto whitespace-pre-wrap break-words px-3 pb-3 font-mono text-[11px] text-[var(--color-ink-2)]">
                 {result.output || result.error || "no output"}

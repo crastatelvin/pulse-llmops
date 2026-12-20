@@ -80,12 +80,10 @@ PRICES: tuple[Price, ...] = (
     # Cerebras / Fireworks hosted open weights
     _p("llama3.1-8b", "cerebras", "0.10", "0.10", eff="2025-03-01"),
     _p("llama-3.3-70b", "cerebras", "0.85", "1.20", eff="2025-03-01"),
-    # Deterministic and self-hosted runtimes are free: the electricity is yours.
-    _p("mock", "mock", "0", "0"),
 )
 
-# Providers whose cost is genuinely zero to the caller (self-hosted / local).
-LOCAL_PROVIDERS = frozenset({"mock", "ollama", "lmstudio", "vllm", "llamacpp", "custom"})
+# Self-hosted runtimes: the electricity is yours, so the cost to the caller is zero.
+LOCAL_PROVIDERS = frozenset({"ollama", "lmstudio", "vllm", "llamacpp", "custom"})
 
 UNKNOWN = Price("<unknown>", "unknown", Decimal(0), Decimal(0), Decimal(0), Decimal(0), "")
 

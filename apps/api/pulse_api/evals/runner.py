@@ -12,7 +12,7 @@ from ..config import Settings
 from ..cost.prices import compute_cost
 from ..db import Database
 from ..ingest.pipeline import SpanRecord
-from ..providers import get_judge_provider
+from ..providers import NoProviderConfigured, get_judge_provider
 from ..repo.spans import write_spans
 from .checkers import run_checker
 from .judge import judge
@@ -113,7 +113,7 @@ async def _store_judge_span(
             "gen_ai.provider.name": response.provider,
             "gen_ai.request.model": response.model,
             "pulse.judge": "true",
-            "pulse.judge.mocked": str(response.mocked).lower(),
+            "pulse.judge.model": response.model,
         },
     )
     await write_spans(db, [record], uuid.uuid4().hex)
@@ -140,7 +140,25 @@ async def run_evaluator(
         (project_id, start, end, model_filter, model_filter, min(limit * 4, 400)),
     )
 
-    provider = await get_judge_provider(settings)
+    # Deterministic checkers are pure functions: they must work with no provider
+    # at all. Only a judge needs a model, and a judge without one reports that
+    # rather than quietly scoring nothing.
+    provider = None
+    provider_error = ""
+    if evaluator["kind"] == "llm_judge":
+        try:
+            provider = await get_judge_provider(settings)
+        except NoProviderConfigured as exc:
+            return {
+                "evaluator": evaluator["name"],
+                "kind": evaluator["kind"],
+                "judged": 0,
+                "skipped_by_sampling": 0,
+                "failed": 0,
+                "provider": "none",
+                "provider_error": str(exc),
+                "window_hours": hours,
+            }
     judged = 0
     skipped = 0
     failed = 0
@@ -202,7 +220,8 @@ async def run_evaluator(
         "judged": judged,
         "skipped_by_sampling": skipped,
         "failed": failed,
-        "provider": provider_name or provider.name,
+        "provider": provider_name or (provider.name if provider else "none"),
+        "provider_error": provider_error,
         "window_hours": hours,
     }
 

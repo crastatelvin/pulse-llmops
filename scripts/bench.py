@@ -67,7 +67,7 @@ def main() -> int:
         total = summary.get("span_count", 0)
         print(f"project spans (7d): {total:,}")
         if args.rows and total < args.rows * 0.5:
-            print(f"warning: expected ~{args.rows:,} rows; run scripts/seed.py first")
+            print(f"warning: expected ~{args.rows:,} rows; run scripts/bench_dataset.py first")
 
         timed("GET /v1/spans (50)", lambda: len(client.get("/v1/spans", headers=headers, params={"limit": 50}).json()["items"]))
         timed("GET /v1/spans filtered", lambda: len(client.get("/v1/spans", headers=headers, params={"limit": 50, "status": "error", "sort": "-cost_usd"}).json()["items"]))

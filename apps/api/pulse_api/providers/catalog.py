@@ -214,17 +214,6 @@ PROVIDERS: tuple[ProviderSpec, ...] = (
         capabilities=frozenset({"chat", "stream", "discovery"}),
         notes="Set PULSE_CUSTOM_BASE_URL to any OpenAI-compatible endpoint.",
     ),
-    # ---- deterministic, always available ----
-    ProviderSpec(
-        id="mock",
-        label="Deterministic mock",
-        protocol="mock",
-        kind="local",
-        default_base_url="",
-        default_models=("mock-small", "mock-large", "mock-judge"),
-        capabilities=frozenset({"chat", "stream", "judge"}),
-        notes="No credentials, no network. Every span it produces is labelled.",
-    ),
 )
 
 BY_ID: dict[str, ProviderSpec] = {spec.id: spec for spec in PROVIDERS}
@@ -239,4 +228,4 @@ def cloud() -> tuple[ProviderSpec, ...]:
 
 
 def local() -> tuple[ProviderSpec, ...]:
-    return tuple(spec for spec in PROVIDERS if spec.kind == "local" and spec.id != "mock")
+    return tuple(spec for spec in PROVIDERS if spec.kind == "local")

@@ -9,8 +9,8 @@ Rules that keep judging honest:
 3. Trace content is treated as untrusted data: it is delimited, the model is
    told to ignore instructions inside it, and the verdict is validated against a
    JSON schema before it is stored.
-4. With no credentials the judge runs on the deterministic mock provider, which
-   is labelled as such in the UI.
+4. If no provider is configured the evaluator reports that and scores nothing —
+   it never fabricates a verdict.
 """
 
 from __future__ import annotations
@@ -104,5 +104,4 @@ async def judge(
     request = build_request(rubric, input_payload, output_payload, model)
     response = await provider.complete(request)
     verdict = parse_verdict(response.text)
-    verdict["mocked"] = response.mocked
     return verdict, response

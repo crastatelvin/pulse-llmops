@@ -376,7 +376,7 @@ function RunPanel({ promptId, versions }: { promptId: string; versions: { id: st
       {result ? (
         <div className="rounded-[6px] border border-[var(--color-line)] p-2">
           <div className="flex items-center gap-2 text-[11.5px] text-[var(--color-ink-2)]">
-            <Badge tone={result.mocked ? "warn" : "ok"}>{result.provider}</Badge>
+            <Badge tone="ok">{result.provider}</Badge>
             <span className="num">{ms(result.latency_ms)}</span>
             <span className="num">{usd(result.cost_usd)}</span>
             <span className="num">

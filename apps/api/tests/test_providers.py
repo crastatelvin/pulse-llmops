@@ -13,12 +13,11 @@ import pytest
 
 from pulse_api.config import Settings
 from pulse_api.cost.prices import compute_cost
-from pulse_api.providers import build_request, get_provider, get_spec, resolve
+from pulse_api.providers import NoProviderConfigured, build_request, get_provider, get_spec, resolve
 from pulse_api.providers.anthropic import AnthropicProvider
 from pulse_api.providers.base import LLMMessage, LLMRequest, ProviderError
 from pulse_api.providers.catalog import PROVIDERS, cloud, local
 from pulse_api.providers.gemini import GeminiProvider
-from pulse_api.providers.mock import MockProvider
 from pulse_api.providers.ollama import OllamaProvider
 from pulse_api.providers.openai_compat import OpenAICompatibleProvider
 from pulse_api.providers.registry import clear_cache, describe, discover_models
@@ -50,6 +49,7 @@ def patch_client(monkeypatch, module, handler) -> None:
 def test_catalogue_covers_cloud_and_local():
     ids = {spec.id for spec in PROVIDERS}
     assert {"groq", "openai", "anthropic", "google", "ollama", "vllm", "lmstudio", "azure"} <= ids
+    assert "mock" not in ids, "no fabricated provider ships in the catalogue"
     assert {spec.id for spec in cloud()} >= {"openai", "anthropic", "google"}
     assert {spec.id for spec in local()} >= {"ollama", "vllm"}
 
@@ -71,33 +71,36 @@ async def test_auto_prefers_a_configured_cloud_provider():
     clear_cache()
     resolution = await resolve(settings(openai_api_key="«FREEPI_SECRET:SECRET_569»"), "auto")
     assert resolution.spec.id == "openai"
-    assert resolution.mocked is False
+    assert resolution.configured is True
 
 
-async def test_auto_falls_back_to_mock_with_no_credentials():
+async def test_auto_reports_no_provider_without_credentials():
+    """No credential and no local runtime means *no provider*, not a stand-in."""
     clear_cache()
     resolution = await resolve(settings(ollama_base_url=""), "auto")
-    assert resolution.mocked is True
-    assert resolution.spec.id == "mock"
+    assert resolution.configured is False
+    assert resolution.provider is None
+    assert "no cloud credentials" in resolution.reason
 
 
-async def test_explicit_provider_without_credit_falls_back_and_says_why():
+async def test_explicit_provider_without_credit_reports_the_missing_variable():
     clear_cache()
     resolution = await resolve(settings(), "anthropic")
-    assert resolution.mocked is True
+    assert resolution.configured is False
     assert "PULSE_ANTHROPIC_API_KEY" in resolution.reason
 
 
-async def test_explicit_mock_is_honest():
+async def test_unknown_provider_is_rejected_not_substituted():
     resolution = await resolve(settings(), "mock")
-    assert resolution.spec.id == "mock" and resolution.mocked is True
+    assert resolution.configured is False
+    assert "unknown provider" in resolution.reason
 
 
 def test_unknown_provider_is_reported_not_crashed():
     from pulse_api.providers.registry import resolve_sync
 
     resolution = resolve_sync(settings(), "does-not-exist")
-    assert resolution.mocked is True
+    assert resolution.configured is False
     assert "unknown provider" in resolution.reason
 
 
@@ -111,7 +114,7 @@ async def test_local_runtime_wins_when_reachable(monkeypatch):
     monkeypatch.setattr(registry, "_probe_local", fake_probe)
     resolution = await resolve(settings(), "auto")
     assert resolution.spec.id == "ollama"
-    assert resolution.mocked is False
+    assert resolution.configured is True
 
 
 async def test_describe_reports_configuration(monkeypatch):
@@ -123,13 +126,16 @@ async def test_describe_reports_configuration(monkeypatch):
     monkeypatch.setattr(registry, "_probe_local", no_local)
     clear_cache()
     info = await describe(settings())
-    assert info["active"] == "mock"
-    assert info["configured"]["openai"] is False
+    assert info["active"] is None
+    assert info["configured"] is False
+    assert info["configured_by_provider"]["openai"] is False
 
 
-async def test_get_provider_returns_the_mock_for_an_unconfigured_id():
-    provider = await get_provider(settings(), "groq")
-    assert isinstance(provider, MockProvider)
+async def test_get_provider_raises_when_nothing_is_configured():
+    with pytest.raises(NoProviderConfigured) as error:
+        await get_provider(settings(), "groq")
+    assert "PULSE_GROQ_API_KEY" in str(error.value)
+    assert error.value.remedies, "the error must tell the operator what to do"
 
 
 # --- request shaping -------------------------------------------------------
@@ -273,27 +279,9 @@ async def test_discovery_falls_back_to_catalogue_defaults(monkeypatch):
     assert names, "a failed discovery must still return the known defaults"
 
 
-# --- mock ------------------------------------------------------------------
-async def test_mock_provider_is_deterministic():
-    provider = MockProvider()
-    request = LLMRequest(messages=[LLMMessage("user", "explain retries")], model="mock-small")
-    first = await provider.complete(request)
-    second = await provider.complete(request)
-    assert first.text == second.text
-    assert first.mocked is True
-    assert first.input_tokens > 0
-
-
-async def test_mock_provider_streams():
-    provider = MockProvider()
-    request = LLMRequest(messages=[LLMMessage("user", "hello")], model="mock-small")
-    chunks = [chunk async for chunk in provider.stream(request)]
-    assert chunks and "".join(chunks).strip()
-
-
 # --- cost model ------------------------------------------------------------
 def test_self_hosted_providers_cost_nothing():
-    for provider in ("ollama", "vllm", "lmstudio", "llamacpp", "mock"):
+    for provider in ("ollama", "vllm", "lmstudio", "llamacpp"):
         cost, known = compute_cost(provider, "some-local-model", 10_000, 10_000)
         assert float(cost) == 0.0 and known is True
 

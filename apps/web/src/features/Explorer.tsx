@@ -303,7 +303,7 @@ export function ExplorerPage() {
         ) : rows.length === 0 ? (
           <EmptyState
             title="No spans match these filters"
-            hint="Widen the time range, clear a filter, or generate demo traces from the Overview screen."
+            hint="Widen the time range, clear a filter, or send spans from an instrumented app — see Settings → Quickstart."
           />
         ) : (
           <div

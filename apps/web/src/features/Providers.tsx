@@ -27,7 +27,6 @@ function StatusDotFor({ provider }: { provider: ProviderInfo }) {
 }
 
 function statusLabel(provider: ProviderInfo): string {
-  if (provider.id === "mock") return "always available";
   if (provider.id === "custom" && !provider.base_url) return "set a base URL";
   if (!provider.configured) return provider.credential_env ? "needs credential" : "not configured";
   if (provider.kind === "local") return provider.reachable ? "running" : "not detected";
@@ -45,9 +44,8 @@ export function ProvidersPage() {
   const [modelDraft, setModelDraft] = useState<Record<string, string>>({});
 
   const items = providers.data?.items ?? [];
-  const active = providers.data?.active ?? version.data?.provider?.active ?? "mock";
-  const localItems = items.filter((p) => p.kind === "local" && p.id !== "mock");
-  const mockItem = items.find((p) => p.id === "mock");
+  const active = providers.data?.active ?? version.data?.provider?.active ?? null;
+  const localItems = items.filter((p) => p.kind === "local");
   const cloudItems = items.filter((p) => p.kind === "cloud");
 
   const runTest = async (provider: ProviderInfo) => {
@@ -99,19 +97,18 @@ export function ProvidersPage() {
 
       <Panel className="mb-2 p-3">
         <div className="flex flex-wrap items-center gap-2">
-          <Badge tone={providers.data?.mocked ? "warn" : "ok"}>
-            {providers.data?.mocked ? "mock active" : `${active} active`}
+          <Badge tone={providers.data?.configured ? "ok" : "warn"}>
+            {providers.data?.configured ? `${active} active` : "no provider connected"}
           </Badge>
           <span className="text-[12px] text-[var(--color-ink-2)]">{providers.data?.reason}</span>
-          {mockItem ? <Badge>mock ready</Badge> : null}
           <span className="ml-auto font-mono text-[10.5px] text-[var(--color-ink-3)]">
             semconv {version.data?.semconv_genai ?? "—"}
           </span>
         </div>
         <p className="mt-2 text-[11.5px] leading-relaxed text-[var(--color-ink-3)]">
-          Resolution order: a configured cloud credential, then a reachable local runtime, then the
-          deterministic mock. Local runtimes are probed, never assumed — start Ollama, vLLM, LM Studio
-          or llama.cpp and hit re-probe.
+          Resolution order: a configured cloud credential, then a reachable local runtime. Local runtimes
+          are probed, never assumed — start Ollama, vLLM, LM Studio or llama.cpp and hit re-probe. With
+          neither, PULSE reports that it has no provider rather than answering with a generated fake.
         </p>
       </Panel>
 
@@ -132,7 +129,7 @@ export function ProvidersPage() {
                 <Badge className="ml-auto">{provider.protocol}</Badge>
               </div>
               <div className="mt-1 truncate font-mono text-[10.5px] text-[var(--color-ink-3)]" title={provider.base_url}>
-                {provider.base_url || (provider.id === "mock" ? "in-process, no endpoint" : "—")}
+                {provider.base_url || "—"}
               </div>
               <div className="mt-1 flex flex-wrap items-baseline gap-x-2 gap-y-0.5 text-[11px]">
                 <span className="whitespace-nowrap text-[var(--color-ink-2)]">

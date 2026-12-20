@@ -2,7 +2,7 @@
 """End-to-end smoke test against a running PULSE API.
 
 Exercises the real HTTP surface in the order a user would: register → ingest
-(OTLP JSON + native batch) → query → demo traces → playground → evaluator →
+(OTLP JSON + native batch) → query → real ingest → playground → evaluator →
 metrics → alert rule → stream. Prints one line per step and exits non-zero on
 the first failure.
 
@@ -214,9 +214,26 @@ def main() -> int:
         r = client.get("/v1/metrics/prices", headers=headers)
         check("price table", r.status_code == 200 and len(r.json()["per_million_tokens"]) > 10)
 
-        print("demo + playground")
-        r = client.post("/v1/demo/generate", headers=headers, json={"traces": 3})
-        check("demo generator", r.status_code == 202 and r.json()["spans"] == 12, r.text[:120])
+        print("ingest + playground")
+        # Nothing is generated for you: ingest a real OTel-shaped span and prove
+        # it comes back out of the query API.
+        r = client.post(
+            "/v1/ingest",
+            headers=headers,
+            json={
+                "spans": [
+                    {
+                        "trace_id": uuid.uuid4().hex,
+                        "span_id": uuid.uuid4().hex[:16],
+                        "name": "smoke.real_ingest",
+                        "kind": "tool",
+                        "duration_ms": 42,
+                        "attributes": {"pulse.source": "smoke"},
+                    }
+                ]
+            },
+        )
+        check("native ingest accepted", r.status_code == 202, r.text[:120])
         time.sleep(0.6)
 
         r = client.post(
@@ -224,12 +241,21 @@ def main() -> int:
             headers=headers,
             json={"prompt": "Summarise the incident", "models": ["llama-3.1-8b-instant", "llama-3.3-70b-versatile"]},
         )
-        compare = r.json().get("results", [])
-        check(
-            "playground compare (mock)",
-            r.status_code == 200 and len(compare) == 2 and compare[0]["mocked"],
-            compare[0]["output"][:40] if compare else "",
-        )
+        body = r.json()
+        if r.status_code == 503:
+            # No provider in this environment: the API must say so and name the fix.
+            check(
+                "playground reports a missing provider honestly",
+                "PULSE_GROQ_API_KEY" in str(body.get("detail")),
+                str(body.get("title")),
+            )
+        else:
+            compare = body.get("results", [])
+            check(
+                "playground compare",
+                r.status_code == 200 and len(compare) == 2,
+                compare[0]["output"][:40] if compare else "",
+            )
 
         print("evals")
         r = client.post(
@@ -265,14 +291,21 @@ def main() -> int:
         judge_eval = r.json()
         r = client.post(f"/v1/evaluators/{judge_eval['id']}/run", headers=headers, params={"limit": 3})
         report = r.json()
-        check(
-            "llm judge run",
-            r.status_code == 200 and report.get("judged", 0) > 0,
-            f"judged={report.get('judged')} provider={report.get('provider')}",
-        )
-        r = client.get("/v1/spans", headers=headers, params={"name": "judge", "limit": 5})
-        judge_spans = r.json()["items"]
-        check("judge call traced", len(judge_spans) > 0, f"{len(judge_spans)} judge spans")
+        if report.get("provider_error"):
+            check(
+                "llm judge reports a missing provider",
+                "PULSE_GROQ_API_KEY" in report["provider_error"],
+                report["provider_error"][:60],
+            )
+        else:
+            check(
+                "llm judge run",
+                r.status_code == 200 and report.get("judged", 0) > 0,
+                f"judged={report.get('judged')} provider={report.get('provider')}",
+            )
+            r = client.get("/v1/spans", headers=headers, params={"name": "judge", "limit": 5})
+            judge_spans = r.json()["items"]
+            check("judge call traced", len(judge_spans) > 0, f"{len(judge_spans)} judge spans")
 
         print("alerts")
         r = client.post(
@@ -322,7 +355,15 @@ def main() -> int:
             headers=headers,
             json={"inputs": {"product": "PULSE", "input": "Where is my invoice?"}},
         )
-        check("prompt run", r.status_code == 200 and "PULSE" in json.dumps(r.json()["rendered_messages"]))
+        body = r.json()
+        if r.status_code == 503:
+            check(
+                "prompt run reports a missing provider",
+                "PULSE_GROQ_API_KEY" in str(body.get("detail")),
+                str(body.get("title")),
+            )
+        else:
+            check("prompt run", r.status_code == 200 and "PULSE" in json.dumps(body["rendered_messages"]))
 
         print("stream")
         try:

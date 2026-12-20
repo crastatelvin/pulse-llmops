@@ -14,8 +14,8 @@ export PULSE_DATABASE_URL ?= postgresql://$(PGUSER)@$(PGHOST):$(PGPORT)/$(DB)
 
 .DEFAULT_GOAL := help
 
-.PHONY: help install install-api install-web db db-test migrate seed dev dev-api dev-web dev-worker \
-        worker test test-api test-unit smoke lint fmt build bench load clean reset screenshot e2e
+.PHONY: help install install-api install-web db db-test migrate bench-dataset dev dev-api dev-web dev-worker \
+        worker test test-api test-unit smoke lint fmt build bench benchmark load clean reset screenshot e2e
 
 help: ## list targets
 	@grep -hE '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN{FS=":.*?## "}{printf "  \033[36m%-14s\033[0m %s\n", $$1, $$2}'
@@ -46,8 +46,8 @@ db-test: ## create the test database
 migrate: db ## apply SQL migrations
 	$(PY) db/migrate.py --url "$(PULSE_DATABASE_URL)"
 
-seed: ## generate demo traces through the ingest pipeline
-	$(PY) scripts/seed.py --traces $${TRACES:-60}
+bench-dataset: ## synthetic rows for index benchmarking only (never application data)
+	$(PY) scripts/bench_dataset.py --spans $${SPANS:-1000000}
 
 dev: ## run api + worker + web together
 	@echo "api  → http://127.0.0.1:8080/docs"

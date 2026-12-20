@@ -19,7 +19,7 @@ OTLP-native ingest · server-side cost · sampled evaluations · deduplicated al
 
 [![OTLP](https://img.shields.io/badge/ingest-OTLP%2FHTTP-8b5cf6?flat-square)](apps/api/pulse_api/otlp)
 [![semconv](https://img.shields.io/badge/gen__ai%20semconv-v0.1.0-22d3ee?flat-square)](docs/PLAN.md)
-[![providers](https://img.shields.io/badge/providers-18%20(cloud%20%2B%20local)-a3e635?flat-square)](docs/PLAN.md)
+[![providers](https://img.shields.io/badge/providers-17%20(cloud%20%2B%20local)-a3e635?flat-square)](docs/PLAN.md)
 [![MCP](https://img.shields.io/badge/MCP-8%20tools-f472b6?flat-square)](packages/mcp-server)
 [![bench](https://img.shields.io/badge/span%20query%20p95-21ms-34d399?flat-square)](#measured-on-1000000-spans)
 
@@ -59,12 +59,12 @@ make migrate      # creates and migrates the database
 make dev          # api :8080 · worker · web :5173
 ```
 
-Open **http://localhost:5173** and choose **Explore a live demo workspace** — it creates a throwaway
-project, seeds it with generated agent traces and drops you into a populated dashboard. No email,
-no card, no API key.
+Open **http://localhost:5173**, create an account, and PULSE shows you the ingest key plus a working
+snippet. From then on every number on screen comes from telemetry you actually sent.
 
-No LLM credentials? PULSE runs a **deterministic mock provider** and labels every span it produces,
-so search, cost, evaluations, alerts and the playground all work out of the box.
+**Nothing is generated for you.** There is no sample data, no demo workspace and no fake model. If no
+model provider is configured, the playground and the judge say so and name the fix — they never return
+a plausible-looking answer produced by a stand-in.
 
 <br />
 
@@ -72,12 +72,12 @@ so search, cost, evaluations, alerts and the playground all work out of the box.
 
 <table>
 <tr>
-<td width="50%"><img src="docs/screenshots/login.png" alt="Sign in" /><br /><sub><b>Sign in</b> — live trace preview, one-click demo workspace</sub></td>
+<td width="50%"><img src="docs/screenshots/login.png" alt="Sign in" /><br /><sub><b>Sign in</b> — live trace preview, real ingest key on first run</sub></td>
 <td width="50%"><img src="docs/screenshots/traces.png" alt="Trace explorer" /><br /><sub><b>Trace explorer</b> — virtualized, filters in the URL, <code>j</code>/<code>k</code> navigation</sub></td>
 </tr>
 <tr>
 <td><img src="docs/screenshots/trace-detail.png" alt="Trace detail" /><br /><sub><b>Trace detail</b> — waterfall with a time ruler, span inspector, payload and scores</sub></td>
-<td><img src="docs/screenshots/providers.png" alt="Providers" /><br /><sub><b>Providers</b> — 18 providers, local runtimes probed live, model discovery</sub></td>
+<td><img src="docs/screenshots/providers.png" alt="Providers" /><br /><sub><b>Providers</b> — 17 providers, local runtimes probed live, model discovery</sub></td>
 </tr>
 <tr>
 <td><img src="docs/screenshots/playground.png" alt="Playground" /><br /><sub><b>Playground</b> — provider and model picker, token streaming, live cost</sub></td>
@@ -98,7 +98,7 @@ so search, cost, evaluations, alerts and the playground all work out of the box.
 </table>
 
 `make screenshot` re-captures every image above from the running app with Playwright. None of them
-are mockups.
+were captured from a running instance fed by real instrumented spans.
 
 <br />
 
@@ -166,7 +166,8 @@ client = pulse.wrap_openai(OpenAI())             # every call becomes a span
 ```
 
 The SDK is **fail-open by design**: telemetry errors are counted, never raised, and a PULSE outage
-cannot break the host application. `examples/sdk_demo.py` produces a real 12-span nested trace.
+cannot break the host application. `examples/otel_app` instruments real HTTP work with the official
+OpenTelemetry SDK and produces a real 12-span trace.
 
 ## Providers
 
@@ -175,9 +176,10 @@ cannot break the host application. `examples/sdk_demo.py` produces a real 12-spa
 | OpenAI · Anthropic *(native Messages API)* · Google Gemini *(native `generateContent`)* · Groq · Mistral · Together · OpenRouter · DeepSeek · xAI · Cerebras · Fireworks · Azure OpenAI | **Ollama** *(native `/api/chat`)* · LM Studio · vLLM · llama.cpp · any OpenAI-compatible endpoint |
 
 `PULSE_DEFAULT_PROVIDER=auto` resolves in this order: a configured cloud credential → a **reachable
-local runtime (probed, not assumed)** → the deterministic mock. Models are discovered from the
-provider itself (`/api/tags`, `/v1/models`, `/models`), and the Providers screen shows status,
-endpoint, credential variable and a one-click test.
+local runtime (probed, not assumed)**. If neither exists it reports *no provider* and the model-dependent
+endpoints return `503` with the setup options. Models are discovered from the provider itself
+(`/api/tags`, `/v1/models`, `/models`), and the Providers screen shows status, endpoint, credential
+variable and a one-click test.
 
 ```bash
 ollama pull llama3.1        # PULSE finds it on the next refresh, no configuration
@@ -204,7 +206,9 @@ ollama pull llama3.1        # PULSE finds it on the next refresh, no configurati
 
 ## Measured on 1,000,000 spans
 
-`scripts/seed.py --spans 1000000` then `scripts/bench.py` (Postgres 18.7, 6 cores, no cache in front):
+`scripts/bench_dataset.py --spans 1000000` (synthetic rows, used only to size indexes) then
+`scripts/bench.py` (Postgres 18.7, 6 cores, no cache in front). These benchmark figures are labelled as
+synthetic on purpose: they are not application telemetry, and nothing in the product ships sample data.
 
 | query | p50 | p95 | target |
 |---|---|---|---|
@@ -225,7 +229,7 @@ over a million rows (which alone cost ~350 ms).
 `GET /v1/spans` · `/traces` · `/sessions` · `/metrics/{summary,timeseries,breakdown,cost-pareto,ttft}`
 `POST /v1/traces` (OTLP) · `/v1/ingest` · `/v1/scores` · `/v1/playground/{stream,compare}`
 `/v1/evaluators` · `/v1/datasets` · `/v1/experiments` · `/v1/prompts` · `/v1/alert-rules` · `/v1/alerts/evaluate`
-`/v1/providers` (18, with discovery) · `GET /v1/stream` (SSE) · `/healthz` · `/readyz` · `/metrics`
+`/v1/providers` (17, with discovery) · `GET /v1/stream` (SSE) · `/healthz` · `/readyz` · `/metrics`
 
 OpenAPI 3.1 at **/docs**. Errors are RFC 9457 `problem+json`. Lists are keyset-paginated and share one
 filter DSL: `from, to, model, provider, status, kind, session_id, user_id, q, min_cost, max_cost, min_latency, max_latency, attr=k:v, sort, limit, cursor`.
@@ -307,7 +311,7 @@ apps/api        FastAPI service (ingest, repo layer, evals, alerts, providers, w
 apps/web        React console (Vite 8 · Tailwind 4 · TanStack · uPlot)
 packages/       sdk-py (with CLI) · mcp-server
 db/migrations   numbered SQL, applied by db/migrate.py
-scripts/        seed.py · bench.py · smoke.py · loadtest
+scripts/        bench_dataset.py · bench.py · smoke.py · loadtest.py
 docs/           PLAN.md · TRACKER.md · adr/ · screenshots/
 ```
 

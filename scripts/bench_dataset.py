@@ -1,12 +1,14 @@
 #!/usr/bin/env python3
-"""Seed spans for performance work.
+"""Generate synthetic rows **for index benchmarking only**.
 
-Writes through ``COPY`` straight into the partitioned table (far faster than the
-HTTP path) while preserving the same distributions the demo generator uses:
-several models, a spread of latencies, ~8% errors, sessions and users.
+These are not application telemetry and are never shipped or shown by default:
+the point is to size partitions, BRIN indexes and rollups against a realistic
+row count and distribution (several models, a spread of latencies, ~8% errors,
+sessions and users). Writes through ``COPY`` straight into the partitioned
+table, which is far faster than the HTTP path and unrelated to it.
 
-    python scripts/seed.py --spans 1000000
-    python scripts/seed.py --spans 1000000 --url postgresql://...
+    python scripts/bench_dataset.py --spans 1000000
+    python scripts/bench_dataset.py --spans 1000000 --url postgresql://...
 """
 
 from __future__ import annotations
@@ -106,7 +108,7 @@ def main() -> int:
                     rng.choice(sessions),
                     "production",
                     f"v1.{rng.randint(1, 9)}.0",
-                    Jsonb({"pulse.seed": "true", "gen_ai.request.model": model}),
+                    Jsonb({"pulse.synthetic": "true", "gen_ai.request.model": model}),
                 )
 
         with conn.cursor() as cur:
@@ -141,7 +143,8 @@ def main() -> int:
 
     elapsed = time.perf_counter() - started
     rate = args.spans / elapsed if elapsed else 0
-    print(f"seeded {args.spans:,} spans into project {project} in {elapsed:.1f}s ({rate:,.0f} rows/s)")
+    print(f"wrote {args.spans:,} SYNTHETIC rows into project {project} in {elapsed:.1f}s ({rate:,.0f} rows/s)")
+    print("these rows exist to size indexes; delete them when the benchmark is done")
     return 0
 
 

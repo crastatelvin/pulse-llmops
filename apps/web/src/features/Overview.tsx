@@ -4,9 +4,9 @@ import { Link, useSearch } from "@tanstack/react-router";
 import { CompactHeader, Screen } from "../components/Screen";
 import { Kpi, Badge, Button, EmptyState, ErrorState, Panel, PanelHeader, Skeleton, StatusDot } from "../components/ui";
 import { ShareBar, Sparkline, TimeSeries } from "../components/charts";
-import { useBreakdown, useDemo, usePareto, useSummary, useTimeseries } from "../lib/queries";
+import { useBreakdown, usePareto, useSummary, useTimeseries } from "../lib/queries";
 import { useRange } from "../components/Shell";
-import { ago, clock, compact, ms, num, pct, truncate, usd } from "../lib/format";
+import { ago, clock, compact, dayTime, ms, num, pct, truncate, usd } from "../lib/format";
 import { useLiveSpans } from "../lib/useLiveSpans";
 
 const COLORS = {
@@ -41,7 +41,6 @@ export function OverviewPage() {
   const series = useTimeseries({ ...filters, interval });
   const pareto = usePareto(filters);
   const models = useBreakdown({ ...filters, by: "model" });
-  const demo = useDemo();
   const live = useLiveSpans(8);
   const [chart, setChart] = useState<"latency" | "throughput" | "cost" | "tokens">("latency");
 
@@ -65,12 +64,14 @@ export function OverviewPage() {
           <>
             {summary.data?.window ? (
               <span className="hidden font-mono text-[10.5px] text-[var(--color-ink-3)] lg:inline">
-                {clock(summary.data.window.from)} → {clock(summary.data.window.to)}
+                {dayTime(summary.data.window.from)} → {clock(summary.data.window.to)}
               </span>
             ) : null}
-            <Button onClick={() => demo.mutate(5)} disabled={demo.isPending}>
-              {demo.isPending ? "Generating…" : "Generate demo traces"}
-            </Button>
+            {summary.data?.span_count ? null : (
+              <Link to={"/settings" as never} className="text-[11.5px] text-[var(--color-signal)]">
+                Send your first trace →
+              </Link>
+            )}
           </>
         }
       />
@@ -82,14 +83,17 @@ export function OverviewPage() {
           title="No telemetry yet"
           hint={
             <>
-              Generate a set of realistic agent traces through the real ingest path, or send your own
-              with <span className="font-mono">POST /v1/traces</span> (OTLP) — the Quickstart snippet is in Settings.
+              PULSE shows only telemetry it actually received. Instrument your app with the SDK or send
+              spans to <span className="font-mono">POST /v1/traces</span> (OTLP) — the working snippet is in
+              Settings.
             </>
           }
           action={
-            <Button variant="primary" size="md" onClick={() => demo.mutate(5)}>
-              Generate 5 demo traces
-            </Button>
+            <Link to={"/settings" as never}>
+              <Button variant="primary" size="md">
+                Open the quickstart
+              </Button>
+            </Link>
           }
         />
       ) : null}

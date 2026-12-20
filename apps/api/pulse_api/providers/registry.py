@@ -5,8 +5,11 @@ Resolution order for ``auto``:
 1. any cloud provider with a credential present (in catalogue order),
 2. a reachable **local** runtime (Ollama, LM Studio, vLLM, llama.cpp) — probed
    with a short timeout and cached, so a machine with a running Ollama gets a
-   real model with no configuration at all,
-3. the deterministic mock provider.
+   real model with no configuration at all.
+
+If neither exists, resolution returns *no provider*. PULSE does not substitute a
+fabricated model: an endpoint that needs one returns 503 with the exact setup
+options, because a plausible-looking fake answer is worse than an honest error.
 
 The resolution is cached for a few seconds so request latency never depends on
 probing localhost.
@@ -24,11 +27,10 @@ import httpx
 
 from ..config import Settings
 from .anthropic import AnthropicProvider
-from .base import LLMRequest, LLMResponse, Provider, ProviderError
+from .base import LLMRequest, LLMResponse, NoProviderConfigured, Provider, ProviderError
 from .catalog import PROVIDERS, ProviderSpec
 from .catalog import get as get_spec
 from .gemini import GeminiProvider
-from .mock import MockProvider
 from .ollama import OllamaProvider
 from .openai_compat import OpenAICompatibleProvider
 
@@ -36,6 +38,7 @@ log = logging.getLogger("pulse.providers")
 
 __all__ = [
     "Provider",
+    "NoProviderConfigured",
     "ProviderError",
     "LLMRequest",
     "LLMResponse",
@@ -54,19 +57,26 @@ __all__ = [
 RESOLUTION_TTL_S = 5.0
 PROBE_TIMEOUT_S = 0.6
 
-_mock = MockProvider()
 _cache: dict[str, tuple[float, Resolution]] = {}
 _local_cache: tuple[float, str | None] | None = None
 
 
 @dataclass
 class Resolution:
-    provider: Provider
-    spec: ProviderSpec
+    provider: Provider | None
+    spec: ProviderSpec | None
     reason: str
-    mocked: bool
     base_url: str = ""
     models: list[str] = field(default_factory=list)
+    remedies: list[str] = field(default_factory=list)
+
+    @property
+    def configured(self) -> bool:
+        return self.provider is not None
+
+    @property
+    def label(self) -> str:
+        return self.spec.label if self.spec else "no provider"
 
 
 # --- configuration ---------------------------------------------------------
@@ -90,9 +100,6 @@ def _azure_url(spec: ProviderSpec, settings: Settings) -> str:
 
 
 def _build(spec: ProviderSpec, settings: Settings) -> Provider | None:
-    if spec.id == "mock":
-        return _mock
-
     credential = credential_for(spec, settings)
     base = base_url_for(spec, settings)
 
@@ -171,15 +178,14 @@ def resolve_sync(settings: Settings, requested: str = "auto") -> Resolution:
     if requested != "auto":
         spec = get_spec(requested)
         if spec is None:
-            return Resolution(_mock, get_spec("mock"), f"unknown provider '{requested}'", True)
+            return Resolution(None, None, f"unknown provider '{requested}'")
         provider = _build(spec, settings)
         if provider is not None:
-            return Resolution(provider, spec, f"explicitly requested {spec.label}", spec.id == "mock", base_url_for(spec, settings))
+            return Resolution(provider, spec, f"explicitly requested {spec.label}", base_url_for(spec, settings))
         return Resolution(
-            _mock,
-            get_spec("mock"),
+            None,
+            spec,
             f"{spec.label} is not configured ({spec.credential_env or 'base URL'} missing)",
-            True,
         )
 
     for spec in PROVIDERS:
@@ -187,9 +193,9 @@ def resolve_sync(settings: Settings, requested: str = "auto") -> Resolution:
             continue
         provider = _build(spec, settings)
         if provider is not None:
-            return Resolution(provider, spec, f"{spec.label} credential found", False, base_url_for(spec, settings))
+            return Resolution(provider, spec, f"{spec.label} credential found", base_url_for(spec, settings))
 
-    return Resolution(_mock, get_spec("mock"), "no cloud credentials configured", True)
+    return Resolution(None, None, "no cloud credentials configured")
 
 
 async def resolve(settings: Settings, requested: str = "auto") -> Resolution:
@@ -200,7 +206,7 @@ async def resolve(settings: Settings, requested: str = "auto") -> Resolution:
         return cached[1]
 
     resolution = resolve_sync(settings, requested)
-    if resolution.mocked and (requested or "auto") == "auto":
+    if not resolution.configured and (requested or "auto") == "auto":
         local_id = await _probe_local(settings)
         if local_id:
             spec = get_spec(local_id)
@@ -210,7 +216,6 @@ async def resolve(settings: Settings, requested: str = "auto") -> Resolution:
                     provider,
                     spec,
                     f"local {spec.label} is reachable",
-                    False,
                     base_url_for(spec, settings),
                 )
     _cache[key] = (now, resolution)
@@ -218,11 +223,17 @@ async def resolve(settings: Settings, requested: str = "auto") -> Resolution:
 
 
 async def get_provider(settings: Settings, requested: str | None = None) -> Provider:
-    return (await resolve(settings, requested or settings.default_provider)).provider
+    resolution = await resolve(settings, requested or settings.default_provider)
+    if resolution.provider is None:
+        raise NoProviderConfigured(resolution.reason, resolution.remedies or None)
+    return resolution.provider
 
 
 async def get_judge_provider(settings: Settings) -> Provider:
-    return (await resolve(settings, settings.judge_provider)).provider
+    resolution = await resolve(settings, settings.judge_provider)
+    if resolution.provider is None:
+        raise NoProviderConfigured(resolution.reason, resolution.remedies or None)
+    return resolution.provider
 
 
 def clear_cache() -> None:
@@ -330,20 +341,26 @@ async def catalog(settings: Settings, probe_local: bool = True) -> list[dict[str
 
     entries = await asyncio.gather(*(describe_one(spec) for spec in PROVIDERS))
     resolution = await resolve(settings)
-    return [{"active": resolution.spec.id, "active_mocked": resolution.mocked, "reason": resolution.reason}] + list(entries)
+    return [{
+        "active": resolution.spec.id if resolution.spec else None,
+        "active_configured": resolution.configured,
+        "reason": resolution.reason,
+        "remedies": resolution.remedies,
+    }] + list(entries)
 
 
 async def describe(settings: Settings) -> dict[str, Any]:
     resolution = await resolve(settings)
     return {
-        "active": resolution.spec.id,
-        "label": resolution.spec.label,
-        "kind": resolution.spec.kind,
-        "protocol": resolution.spec.protocol,
-        "mocked": resolution.mocked,
+        "active": resolution.spec.id if resolution.spec else None,
+        "label": resolution.label,
+        "kind": resolution.spec.kind if resolution.spec else None,
+        "protocol": resolution.spec.protocol if resolution.spec else None,
+        "configured": resolution.configured,
         "reason": resolution.reason,
         "base_url": resolution.base_url,
-        "configured": {
+        "remedies": resolution.remedies,
+        "configured_by_provider": {
             spec.id: _build(spec, settings) is not None
             for spec in PROVIDERS
             if spec.kind == "cloud"

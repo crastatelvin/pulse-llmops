@@ -2,10 +2,17 @@
 
 from __future__ import annotations
 
-from .base import LLMMessage, LLMRequest, LLMResponse, Provider, ProviderError, build_request
+from .base import (
+    LLMMessage,
+    LLMRequest,
+    LLMResponse,
+    NoProviderConfigured,
+    Provider,
+    ProviderError,
+    build_request,
+)
 from .catalog import PROVIDERS, ProviderSpec
 from .catalog import get as get_spec
-from .mock import MockProvider
 from .registry import (
     Resolution,
     catalog,
@@ -24,11 +31,11 @@ __all__ = [
     "LLMRequest",
     "LLMResponse",
     "Provider",
+    "NoProviderConfigured",
     "ProviderError",
     "ProviderSpec",
     "PROVIDERS",
     "Resolution",
-    "MockProvider",
     "catalog",
     "clear_cache",
     "describe",

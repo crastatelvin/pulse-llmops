@@ -72,7 +72,7 @@ using the primary. With no replica configured the read pool *is* the primary, so
 | 16 concurrent × 100 per batch | 678 spans/s | 0 | 16 batches |
 | 32 concurrent × 100 per batch | ~400 spans/s | 0 | 50 batches |
 
-  `COPY`-based seeding of the benchmark dataset runs at ~12,000 rows/s, but that is a bulk load, not the
+  `COPY`-based loading of the synthetic benchmark dataset runs at ~12,000 rows/s, but that is a bulk load, not the
   request path — the two numbers are not comparable and the HTTP one is the honest ceiling.
 
 - The ceiling is one **single writer on one event loop**: each 250-row write costs enough CPU (JSON

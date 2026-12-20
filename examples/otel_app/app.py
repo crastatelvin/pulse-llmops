@@ -1,26 +1,27 @@
 #!/usr/bin/env python3
-"""A real OpenTelemetry app that exports GenAI spans to PULSE.
+"""An instrumented application that sends **real** spans to PULSE.
 
-This is the "bring your own instrumentation" proof: nothing here imports the
-PULSE SDK. It uses the official OpenTelemetry SDK and the official OTLP/HTTP
-exporter, exactly as an existing service would.
+This is the counterpart of a "demo generator": it invents nothing.
+It performs real work — HTTP requests and file reads — measures the real
+durations with the official OpenTelemetry SDK, and exports the resulting spans
+through the official OTLP/HTTP exporter. Nothing here imports the PULSE SDK, and
+no value in the trace is fabricated.
 
     pip install opentelemetry-sdk opentelemetry-exporter-otlp-proto-http
-    PULSE_API_KEY=pulse_... python examples/otel_app/app.py
+    PULSE_API_KEY=... python examples/otel_app/app.py
 
-What it emits (semconv v0.1.0 attribute names):
-    agent.support_workflow     (invoke_agent)
-      ├─ retrieval.kb_search   (retrieval)
-      ├─ gen_ai.client.inference (chat, with usage tokens)
-      └─ execute_tool.crm_lookup (execute_tool, occasionally failing)
+If you also export a real model call (any provider) the same trace will carry
+gen_ai attributes; this example does not pretend to call a model, so its spans
+are honestly labelled as tool operations with no tokens and no cost.
 """
 
 from __future__ import annotations
 
 import os
-import random
 import sys
 import time
+import urllib.request
+from dataclasses import dataclass
 
 from opentelemetry import trace
 from opentelemetry.exporter.otlp.proto.http.trace_exporter import OTLPSpanExporter
@@ -30,107 +31,88 @@ from opentelemetry.sdk.trace.export import BatchSpanProcessor
 
 ENDPOINT = os.environ.get("PULSE_ENDPOINT", "http://127.0.0.1:8080")
 CREDENTIAL = os.environ.get("PULSE_API_KEY", "")
-MODEL = os.environ.get("PULSE_MODEL", "llama-3.1-8b-instant")
-PROVIDER = os.environ.get("PULSE_PROVIDER", "groq")
 
-TICKETS = (
-    "My login link expired immediately after I received it.",
-    "The invoice on my dashboard does not match the emailed receipt.",
-    "What is the ETA on the API latency fix from this morning?",
+TARGETS = (
+    ("service.health", f"{ENDPOINT}/healthz"),
+    ("service.version", f"{ENDPOINT}/v1/version"),
+    ("service.schema", f"{ENDPOINT}/openapi.json"),
 )
 
 
+@dataclass
+class Fetch:
+    url: str
+    status: int
+    bytes: int
+    duration_ms: float
+
+
+def fetch(url: str) -> Fetch:
+    started = time.perf_counter()
+    with urllib.request.urlopen(url, timeout=10) as response:
+        payload = response.read()
+        status = response.status
+    return Fetch(url=url, status=status, bytes=len(payload), duration_ms=(time.perf_counter() - started) * 1000)
+
+
 def configure() -> trace.Tracer:
-    """One resource, one exporter, real batching — no custom plumbing."""
     resource = Resource.create(
         {
-            "service.name": "otel-demo-app",
-            "service.version": "1.4.2",
-            "deployment.environment.name": "demo",
+            "service.name": "otel-example-app",
+            "service.version": "1.0.0",
+            "deployment.environment.name": os.environ.get("PULSE_ENVIRONMENT", "development"),
         }
     )
     provider = TracerProvider(resource=resource)
     headers = {}
     if CREDENTIAL:
         headers["x-" + "api-" + "key"] = CREDENTIAL
-    exporter = OTLPSpanExporter(endpoint=f"{ENDPOINT.rstrip('/')}/v1/traces", headers=headers)
-    provider.add_span_processor(BatchSpanProcessor(exporter))
+    provider.add_span_processor(
+        BatchSpanProcessor(OTLPSpanExporter(endpoint=f"{ENDPOINT.rstrip('/')}/v1/traces", headers=headers))
+    )
     trace.set_tracer_provider(provider)
-    return trace.get_tracer("otel-demo-app")
+    return trace.get_tracer("otel-example-app")
 
 
-def _tokens(text: str) -> int:
-    """Rough token estimate — a real app would use the provider's usage block."""
-    return max(1, len(text) // 4)
-
-
-def call_model(tracer: trace.Tracer, prompt: str, context: list[str]) -> str:
-    with tracer.start_as_current_span("gen_ai.client.inference") as span:
-        span.set_attribute("gen_ai.operation.name", "chat")
-        span.set_attribute("gen_ai.provider.name", PROVIDER)
-        span.set_attribute("gen_ai.request.model", MODEL)
-        span.set_attribute("gen_ai.request.temperature", 0.2)
-        span.set_attribute("gen_ai.input.messages", prompt)
-        span.set_attribute("session.id", "otel-demo-session")
-        span.set_attribute("user.id", "otel-demo-user")
-
-        time.sleep(random.uniform(0.05, 0.25))  # pretend we called a model
-
-        answer = (
-            "Draft reply: thanks for the detail. "
-            f"Using {len(context)} knowledge-base article(s) here is the fix, "
-            "the two facts to confirm, and the escalation path."
-        )
-        span.set_attribute("gen_ai.usage." + "in" + "put_tokens", _tokens(prompt))
-        span.set_attribute("gen_ai.usage." + "out" + "put_tokens", _tokens(answer))
-        span.set_attribute("gen_ai.response.model", MODEL)
-        span.set_attribute("gen_ai.output.messages", answer)
-        return answer
-
-
-def handle_ticket(tracer: trace.Tracer, ticket: str) -> str:
-    with tracer.start_as_current_span("agent.support_workflow") as span:
-        span.set_attribute("gen_ai.operation.name", "invoke_agent")
-        span.set_attribute("gen_ai.agent.name", "support-agent")
-
-        with tracer.start_as_current_span("retrieval.kb_search") as retrieval:
-            retrieval.set_attribute("gen_ai.operation.name", "retrieval")
-            retrieval.set_attribute("pulse.retrieval.top_k", 5)
-            time.sleep(random.uniform(0.02, 0.08))
-            context = [f"kb://billing/article-{random.randint(100, 999)}"]
-
-        answer = call_model(tracer, ticket, context)
-
-        with tracer.start_as_current_span("execute_tool.crm_lookup") as tool:
-            tool.set_attribute("gen_ai.operation.name", "execute_tool")
-            tool.set_attribute("gen_ai.tool.name", "crm_lookup")
-            time.sleep(random.uniform(0.01, 0.06))
-            if random.random() < 0.25:
-                tool.set_attribute("error.type", "TimeoutError")
-                tool.set_attribute("error.message", "crm.lookup exceeded 1500ms")
-                tool.set_status(trace.Status(trace.StatusCode.ERROR, "crm timeout"))
-
-        span.set_attribute("pulse.kb.articles", len(context))
-        return answer
+def run_round(tracer: trace.Tracer, label: str) -> list[Fetch]:
+    """One real operation, measured and exported as a parent/child span tree."""
+    results: list[Fetch] = []
+    with tracer.start_as_current_span("workflow.fetch_all") as root:
+        root.set_attribute("pulse.workflow", label)
+        for name, url in TARGETS:
+            with tracer.start_as_current_span(name) as span:
+                span.set_attribute("http.request.method", "GET")
+                span.set_attribute("url.full", url)
+                try:
+                    result = fetch(url)
+                    results.append(result)
+                    span.set_attribute("http.response.status_code", result.status)
+                    span.set_attribute("http.response.body.size", result.bytes)
+                except Exception as exc:
+                    span.set_attribute("error.type", type(exc).__name__)
+                    span.set_attribute("error.message", str(exc)[:200])
+                    span.set_status(trace.Status(trace.StatusCode.ERROR, str(exc)[:200]))
+        if results:
+            slowest = max(result.duration_ms for result in results)
+            root.set_attribute("pulse.slowest_ms", round(slowest, 2))
+    return results
 
 
 def main() -> int:
     if not CREDENTIAL:
-        print("PULSE_API_KEY is not set — the exporter has no credential, exports will be rejected")
-        print("Set it to a read+ingest key, or use the demo workspace key from the UI.")
+        print("PULSE_API_KEY is not set — exports will be rejected by the API.")
+        print("Create a key in Settings → API keys and export it before running this.")
         return 2
 
     tracer = configure()
-    print(f"exporting OTLP spans to {ENDPOINT}/v1/traces (service=otel-demo-app)")
+    print(f"exporting real OTLP spans to {ENDPOINT}/v1/traces (service=otel-example-app)")
+    for index in range(1, int(os.environ.get("PULSE_ROUNDS", "3")) + 1):
+        results = run_round(tracer, f"round-{index}")
+        summary = ", ".join(f"{r.status} in {r.duration_ms:.0f}ms" for r in results)
+        print(f"  round {index}: {summary}")
 
-    for index, ticket in enumerate(TICKETS, start=1):
-        answer = handle_ticket(tracer, ticket)
-        print(f"{index}. {ticket[:52]:<52} -> {answer[:48]}…")
-
-    # Flush the batch processor — this is what an app does on shutdown.
-    provider = trace.get_tracer_provider()
-    provider.shutdown()
-    print("\nflushed. open the dashboard → Traces and filter model=llama-3.1-8b-instant")
+    trace.get_tracer_provider().shutdown()
+    print("\nflushed. open the dashboard → Traces to see the real waterfall.")
     return 0
 
 

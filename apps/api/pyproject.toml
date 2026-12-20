@@ -57,6 +57,8 @@ ignore = ["S101", "B008", "E501"]
 "packages/sdk-py/tests/*.py" = ["S101", "RUF012", "SIM117", "S105", "S106"]
 # Retention tests build DDL for partitions they create themselves.
 "tests/test_retention.py" = ["S608"]
+# The test double needs a deterministic PRNG; it is not security-relevant.
+"tests/fakes.py" = ["S311"]
 # SQL is assembled from allow-listed identifiers only (column/metric names that
 # are validated against a fixed map); every value is still a bound parameter.
 "pulse_api/repo/*.py" = ["S608"]

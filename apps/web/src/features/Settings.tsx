@@ -107,8 +107,8 @@ export function SettingsPage() {
     <Screen>
       <CompactHeader
         title="Settings"
-        subtitle={version.data ? `pulse ${version.data.version} · semconv ${version.data.semconv_genai} · ${version.data.provider.active}` : "loading"}
-        actions={version.data?.provider.mocked ? <Badge tone="warn">mock provider</Badge> : <Badge tone="ok">live provider</Badge>}
+        subtitle={version.data ? `pulse ${version.data.version} · semconv ${version.data.semconv_genai} · ${version.data.provider.active ?? "no provider"}` : "loading"}
+        actions={version.data?.provider.configured ? <Badge tone="ok">provider connected</Badge> : <Badge tone="warn">no provider</Badge>}
       />
 
       <Tabs

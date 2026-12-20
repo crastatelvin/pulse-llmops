@@ -39,6 +39,6 @@ export function useTestProvider() {
   });
 }
 
-export function flattenProviders(data?: { items: ProviderInfo[]; active: string; mocked: boolean }) {
+export function flattenProviders(data?: { items: ProviderInfo[]; active: string | null; configured: boolean }) {
   return data?.items ?? [];
 }

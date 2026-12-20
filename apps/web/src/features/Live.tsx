@@ -39,7 +39,7 @@ export function LivePage() {
         {live.spans.length === 0 ? (
           <EmptyState
             title={paused ? "Paused" : "Waiting for spans"}
-            hint="Ingest something — or use Generate demo traces on the Overview screen."
+            hint="Spans appear here as soon as an instrumented app exports them."
           />
         ) : (
           <div className="max-h-[calc(100vh-190px)] overflow-auto">

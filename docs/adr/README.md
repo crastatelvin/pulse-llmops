@@ -94,18 +94,20 @@ points in ~25 ms at a fraction of the memory. Index-based x removes an entire cl
 
 ---
 
-## ADR-007 — A deterministic mock provider is a first-class provider
+## ADR-007 — No fabricated model, ever
 
-**Decision.** With no credentials, PULSE uses a seeded mock provider for the playground and the judge. Spans
-it produces carry `gen_ai.provider.name=mock`, and the UI shows a `MOCK` badge in the sidebar.
+**Decision.** PULSE ships no mock/fake provider. Resolution finds a real provider — a configured cloud
+credential, or a local runtime probed on localhost. If neither exists, every model-dependent endpoint returns
+`503` with the exact setup options, and the UI shows "no provider connected" instead of a plausible answer.
 
-**Why.** A demo that only works with someone else's API key is not verifiable. Every AI-adjacent feature here
-is tested twice: deterministically in CI, and against a real model when a key exists.
+**Why.** An earlier version shipped a deterministic "mock" provider so the product could be demonstrated with
+no credentials. Two things were wrong with it. First, a fabricated completion is indistinguishable from a real
+one at a glance — the worst kind of demo data, because the whole product is about trusting the numbers. Second,
+it hid a real failure mode: with the mock in place, "the model is not configured" never surfaced to an operator.
 
-**Guardrail.** The mock is never presented as a real model: not in the UI, not in span attributes, not in the
-README.
-
----
+**Consequence.** The test suite carries its own provider double (`apps/api/tests/fakes.py`), so model-dependent
+paths are still covered without shipping a fake. Deterministic evaluators run with no provider at all, because
+they are pure functions over telemetry.
 
 ## ADR-008 — Evaluations: free checkers, sampled judges, traced judging
 
