@@ -222,3 +222,196 @@
     }
   }
 }
+
+@layer components {
+  /* ---------------------------------------------------------------- auth shell
+     The sign-in screen is the first impression, so it gets a real backdrop:
+     an aurora wash, a technical grid, and a live trace animation that is built
+     from the same primitives as the product. Everything degrades to a static
+     layout under prefers-reduced-motion. */
+
+  .auth-shell {
+    position: relative;
+    min-height: 100vh;
+    overflow: hidden;
+    background:
+      radial-gradient(60rem 40rem at 8% -10%, rgba(99, 102, 241, 0.22), transparent 60%),
+      radial-gradient(50rem 36rem at 92% 8%, rgba(34, 211, 238, 0.14), transparent 62%),
+      radial-gradient(46rem 34rem at 65% 108%, rgba(139, 92, 246, 0.16), transparent 60%),
+      var(--color-surface-0);
+  }
+
+  .auth-grid {
+    position: absolute;
+    inset: 0;
+    background-image:
+      linear-gradient(to right, color-mix(in oklab, var(--color-ink) 6%, transparent) 1px, transparent 1px),
+      linear-gradient(to bottom, color-mix(in oklab, var(--color-ink) 6%, transparent) 1px, transparent 1px);
+    background-size: 56px 56px;
+    mask-image: radial-gradient(70% 60% at 30% 20%, black, transparent 85%);
+    pointer-events: none;
+  }
+
+  .auth-aurora {
+    position: absolute;
+    width: min(46rem, 80vw);
+    height: min(46rem, 80vw);
+    max-width: 40rem;
+    max-height: 40rem;
+    border-radius: 50%;
+    filter: blur(90px);
+    opacity: 0.5;
+    pointer-events: none;
+    animation: aurora-drift 22s ease-in-out infinite alternate;
+  }
+
+  @keyframes aurora-drift {
+    0% {
+      transform: translate3d(-6%, -4%, 0) scale(1);
+    }
+    100% {
+      transform: translate3d(8%, 6%, 0) scale(1.15);
+    }
+  }
+
+  .auth-card {
+    background: color-mix(in oklab, var(--color-surface-1) 82%, transparent);
+    border: 1px solid var(--color-line-strong);
+    border-radius: 14px;
+    backdrop-filter: blur(18px) saturate(1.2);
+    box-shadow:
+      0 1px 0 rgba(255, 255, 255, 0.05) inset,
+      0 24px 60px -24px rgba(0, 0, 0, 0.85);
+  }
+
+  .auth-enter {
+    animation: auth-rise 0.5s cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+
+  .auth-enter-delay-1 {
+    animation-delay: 0.06s;
+  }
+  .auth-enter-delay-2 {
+    animation-delay: 0.12s;
+  }
+  .auth-enter-delay-3 {
+    animation-delay: 0.18s;
+  }
+
+  @keyframes auth-rise {
+    from {
+      opacity: 0;
+      transform: translateY(10px);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
+
+  /* live waterfall preview inside the brand panel */
+  .wf-track {
+    position: relative;
+    height: 7px;
+    border-radius: 999px;
+    background: color-mix(in oklab, var(--color-ink) 7%, transparent);
+    overflow: hidden;
+  }
+
+  .wf-bar {
+    position: absolute;
+    top: 0;
+    height: 100%;
+    border-radius: 999px;
+    transform-origin: left center;
+    animation: wf-grow 7s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+  }
+
+  @keyframes wf-grow {
+    0% {
+      transform: scaleX(0);
+      opacity: 0.2;
+    }
+    12% {
+      transform: scaleX(1);
+      opacity: 1;
+    }
+    78% {
+      transform: scaleX(1);
+      opacity: 1;
+    }
+    92% {
+      transform: scaleX(1);
+      opacity: 0.35;
+    }
+    100% {
+      transform: scaleX(0);
+      opacity: 0.2;
+    }
+  }
+
+  .caret::after {
+    content: "";
+    display: inline-block;
+    width: 7px;
+    height: 1em;
+    margin-left: 2px;
+    translate: 0 2px;
+    background: var(--color-signal);
+    animation: caret-blink 1.1s steps(2, start) infinite;
+  }
+
+  @keyframes caret-blink {
+    to {
+      visibility: hidden;
+    }
+  }
+
+  .auth-segment-indicator {
+    position: absolute;
+    top: 2px;
+    bottom: 2px;
+    width: calc(50% - 2px);
+    border-radius: 6px;
+    background: var(--color-surface-3);
+    transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .auth-strength {
+    height: 3px;
+    border-radius: 999px;
+    transition: width 0.25s ease, background-color 0.25s ease;
+  }
+
+  .auth-shake {
+    animation: auth-shake 0.32s ease-in-out;
+  }
+
+  @keyframes auth-shake {
+    10%,
+    90% {
+      transform: translateX(-1px);
+    }
+    30%,
+    70% {
+      transform: translateX(2px);
+    }
+    50% {
+      transform: translateX(-2px);
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .auth-aurora,
+    .wf-bar,
+    .auth-enter,
+    .caret::after,
+    .auth-shake {
+      animation: none !important;
+    }
+    .wf-bar {
+      transform: scaleX(1);
+      opacity: 1;
+    }
+  }
+}

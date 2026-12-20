@@ -295,6 +295,12 @@ export const auth = {
       { method: "POST", body: JSON.stringify(body) },
     ),
   me: () => request<{ project_id: string; scopes: string[]; role: string; user?: { email: string }; projects?: Project[] }>("/v1/auth/me"),
+  /** Seed the freshly created demo workspace so the dashboard is never empty. */
+  seedDemo: () =>
+    request<{ traces: number; spans: number }>("/v1/demo/generate", {
+      method: "POST",
+      body: JSON.stringify({ traces: 6 }),
+    }),
   switchProject: (project_id: string) =>
     request<{ tokens: Tokens }>("/v1/auth/switch", { method: "POST", body: JSON.stringify({ project_id }) }),
 };
