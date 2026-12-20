@@ -8,7 +8,7 @@
 OTLP-native ingest · server-side cost · sampled evaluations · deduplicated alerting
 
 [![CI](https://github.com/crastatelvin/pulse-llmops/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/crastatelvin/pulse-llmops/actions/workflows/ci.yml)
-[![tests](https://img.shields.io/badge/tests-124%20passing%20%2B%2022%20e2e-34d399?style=for-the-badge)](apps/api/tests)
+[![tests](https://img.shields.io/badge/tests-128%20passing%20%2B%2022%20e2e-34d399?style=for-the-badge)](apps/api/tests)
 [![license](https://img.shields.io/badge/license-MIT-3b82f6?style=for-the-badge)](LICENSE)
 
 [![Python](https://img.shields.io/badge/Python-3.12+-3776AB?style=for-the-badge&logo=python&logoColor=white)](apps/api)
@@ -320,7 +320,7 @@ make bench       # the performance table above
 make e2e         # Playwright (driver + screenshots)
 ```
 
-124 tests (111 API + 8 Python SDK + 5 TypeScript SDK) plus **22 browser assertions** in `make e2e`, which
+128 tests (115 API + 8 Python SDK + 5 TypeScript SDK) plus **22 browser assertions** in `make e2e`, which
 also fails on any console error or 404. CI runs ruff, migrations and the API suite against a
 `pgvector/pg18` service, plus a web typecheck and build.
 

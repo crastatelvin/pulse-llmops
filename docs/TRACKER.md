@@ -133,7 +133,7 @@ Legend: `[ ]` not started · `[~]` in progress · `[x]` done & verified
 | M6 | Alerts | fires once, dedups, resolves; webhook signature verified |
 | M7 | Providers | 18 providers; `auto` finds local runtimes by probing; model discovery live; 24 provider tests |
 | M7 | SDK + CLI | `examples/sdk_demo.py` → 12 spans with correct parent links, cost and kinds; `pulse doctor` green |
-| — | Tests | **124 passing** (111 API + 8 py SDK + 5 ts SDK) |
+| — | Tests | **128 passing** (115 API + 8 py SDK + 5 ts SDK) |
 | M7 | Retention | cold partition → Parquet (zstd) → row count verified → dropped → audit row; 5 tests, including the abort-when-export-fails path |
 | M7 | Semantic search | pgvector k-NN + embeddings via OpenAI-compatible or Ollama endpoints; 9 tests; 503 with remedies when no model is reachable |
 | M7 | Embedding backfill | bounded + idempotent, runs from the worker and on demand; 7 tests; verified live against a 768-dim stand-in embedder (4 spans embedded, correct top hit per query) |
