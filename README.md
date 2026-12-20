@@ -81,6 +81,23 @@ Idempotent on `(project, trace, span, start_time)`, so retries and duplicate del
 
 ---
 
+## Providers
+
+Cloud: OpenAI · Anthropic (native Messages API) · Google Gemini (native generateContent) · Groq ·
+Mistral · Together · OpenRouter · DeepSeek · xAI · Cerebras · Fireworks · Azure OpenAI.
+
+Local: **Ollama** (native `/api/chat`) · LM Studio · vLLM · llama.cpp · any custom OpenAI-compatible endpoint.
+
+`PULSE_DEFAULT_PROVIDER=auto` resolves in this order: a configured cloud credential → a **reachable
+local runtime (probed, not assumed)** → the deterministic mock. Models are discovered from the provider
+itself, and the Providers screen shows status, endpoint, credential variable and a one-click test.
+
+```bash
+# a local model, no credential, no signup
+ollama pull llama3.1
+# PULSE finds it automatically and reports it as active
+```
+
 ## Screens
 
 | | |

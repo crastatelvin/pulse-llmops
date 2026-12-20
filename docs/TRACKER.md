@@ -90,17 +90,24 @@ Legend: `[ ]` not started · `[~]` in progress · `[x]` done & verified
 - [x] Playground: SSE token streaming, live usage/cost, model compare, price preview
 - [~] Prompt management UI (versions/diff/labels) and channel management UI
 
-## M7 — SDKs · MCP · ops  `[~]`
+## M7 — Providers · SDK · CLI  `[~]`
 
-- [ ] `packages/sdk-py` — `init`, `@observe`, `wrap_openai`, batched, fail-open
+- [x] 18 providers: OpenAI, Anthropic (native), Gemini (native), Groq, Mistral,
+      Together, OpenRouter, DeepSeek, xAI, Cerebras, Fireworks, Azure
+- [x] 5 local runtimes: Ollama (native), LM Studio, vLLM, llama.cpp, custom
+- [x] `auto` resolution probes local runtimes, so a running Ollama is found with zero config
+- [x] Live model discovery per provider + status/test endpoints + Providers screen
+- [x] `packages/sdk-py` — `init`, `@observe`, `span`, `wrap_openai`, batched, fail-open (8 tests)
+- [x] CLI `pulse` — `doctor`, `seed`, `query`, `models`, `init`
+- [x] `examples/sdk_demo.py` — produces a real 12-span trace end to end
 - [ ] `packages/sdk-ts` — same contract, edge-safe
 - [ ] `examples/otel_app` — real OpenTelemetry instrumentation demo
-- [ ] CLI `pulse` — init/dev/seed/key/query/doctor/export
 - [ ] MCP server — 8 read tools (stdio + HTTP)
 - [~] Worker: partitions, alert evaluation, scheduled evals, retention drops — done; Parquet export pending
 - [x] ADR-001..011 recorded (`docs/adr/README.md`)
 - [x] README rewritten with screenshots captured from the app
-- [ ] Playwright E2E suite (screenshot script exists; assertions pending)
+- [ ] Playwright E2E assertions (screenshot driver exists)
+- [ ] Datasets / experiment-compare / prompt-versions UI (API complete)
 
 ---
 
@@ -115,4 +122,7 @@ Legend: `[ ]` not started · `[~]` in progress · `[x]` done & verified
 | M4 | Perf on 1,000,000 spans | span list p95 **21.5 ms**, filtered **246.8 ms**, summary **242.1 ms**, timeseries **331.7 ms**, breakdown **316.4 ms**, facets **266.0 ms** — all targets met |
 | M5 | Evals | deterministic + mock judge end-to-end; judge call traceable; sampling deterministic |
 | M6 | Alerts | fires once, dedups, resolves; webhook signature verified |
-| — | Lint | `ruff check` clean |
+| M7 | Providers | 18 providers; `auto` finds local runtimes by probing; model discovery live; 24 provider tests |
+| M7 | SDK + CLI | `examples/sdk_demo.py` → 12 spans with correct parent links, cost and kinds; `pulse doctor` green |
+| — | Tests | **90 passing** (82 API + 8 SDK) |
+| — | Lint | `ruff check` clean for API and SDK |

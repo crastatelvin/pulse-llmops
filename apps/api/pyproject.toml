@@ -51,6 +51,10 @@ select = ["E", "F", "I", "UP", "B", "ASYNC", "S"]
 ignore = ["S101", "B008", "E501"]
 
 [tool.ruff.lint.per-file-ignores]
+# The SDK is fail-open by design: every public entry point must swallow its own
+# failures so telemetry can never break the host application.
+"packages/sdk-py/pulse/*.py" = ["BLE001", "S110", "S301"]
+"packages/sdk-py/tests/*.py" = ["S101", "RUF012", "SIM117", "S105", "S106"]
 # SQL is assembled from allow-listed identifiers only (column/metric names that
 # are validated against a fixed map); every value is still a bound parameter.
 "pulse_api/repo/*.py" = ["S608"]
