@@ -69,6 +69,27 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         await bus.start()
         app.state.bus = bus
 
+        async def _notify(batch, traces, sessions) -> None:
+            """Publish a compact event per span so the live tail is real, not polled."""
+            for span in batch[:25]:
+                await bus.publish(
+                    {
+                        "type": "span",
+                        "project_id": span.project_id,
+                        "span_id": span.span_id,
+                        "trace_id": span.trace_id,
+                        "name": span.name,
+                        "kind": span.kind,
+                        "status": span.status,
+                        "model": span.model,
+                        "latency_ms": span.latency_ms,
+                        "cost_usd": span.cost_usd,
+                        "start_time": span.start_time.isoformat() if span.start_time else None,
+                    }
+                )
+
+        pipeline.set_notifier(_notify)
+
         log.info("pulse api ready", extra={"env": settings.env, "version": __version__})
         try:
             yield

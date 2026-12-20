@@ -1,0 +1,224 @@
+@import "tailwindcss";
+
+/* ---------------------------------------------------------------------------
+   PULSE design tokens — "instrument, not dashboard".
+   Graphite surfaces, hairline rules instead of card soup, one signal accent,
+   colour reserved for state. Everything below is a token, so a theme swap is
+   one block rather than a hundred class edits.
+   --------------------------------------------------------------------------- */
+@theme {
+  --color-surface-0: #08090b;
+  --color-surface-1: #0e1013;
+  --color-surface-2: #15181d;
+  --color-surface-3: #1c2027;
+  --color-line: rgba(255, 255, 255, 0.07);
+  --color-line-strong: rgba(255, 255, 255, 0.13);
+
+  --color-ink: #e8eaed;
+  --color-ink-2: #9ba1a9;
+  --color-ink-3: #666e78;
+
+  --color-signal: #3b82f6;
+  --color-signal-2: #6366f1;
+  --color-signal-soft: rgba(59, 130, 246, 0.12);
+
+  --color-ok: #34d399;
+  --color-warn: #fbbf24;
+  --color-err: #f87171;
+  --color-info: #60a5fa;
+
+  --color-data-1: #8b5cf6;
+  --color-data-2: #3b82f6;
+  --color-data-3: #22d3ee;
+  --color-data-4: #2dd4bf;
+  --color-data-5: #a3e635;
+  --color-data-6: #f472b6;
+
+  --font-sans: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-mono: ui-monospace, "JetBrains Mono", SFMono-Regular, Menlo, Consolas, monospace;
+
+  --radius-panel: 6px;
+  --shadow-none: none;
+
+  --text-2xs: 10px;
+  --text-xs: 11px;
+  --text-sm: 12px;
+  --text-md: 13px;
+  --text-lg: 15px;
+  --text-xl: 20px;
+  --text-2xl: 28px;
+}
+
+@layer base {
+  :root {
+    color-scheme: dark;
+    --row-h: 30px;
+    --rail-w: 216px;
+  }
+
+  :root[data-density="comfortable"] {
+    --row-h: 38px;
+  }
+
+  :root[data-theme="light"] {
+    color-scheme: light;
+    --color-surface-0: #f6f7f9;
+    --color-surface-1: #ffffff;
+    --color-surface-2: #f0f2f5;
+    --color-surface-3: #e6e9ee;
+    --color-line: rgba(8, 9, 11, 0.08);
+    --color-line-strong: rgba(8, 9, 11, 0.14);
+    --color-ink: #14161a;
+    --color-ink-2: #51585f;
+    --color-ink-3: #8a9198;
+    --color-signal-soft: rgba(59, 130, 246, 0.1);
+  }
+
+  * {
+    border-color: var(--color-line);
+  }
+
+  html,
+  body,
+  #root {
+    height: 100%;
+  }
+
+  body {
+    margin: 0;
+    background: var(--color-surface-0);
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+    font-size: var(--text-md);
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+
+  /* Numerals must never jitter: tabular figures everywhere numbers appear. */
+  .num,
+  td,
+  th,
+  input[type="number"],
+  time {
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+  }
+
+  ::selection {
+    background: var(--color-signal-soft);
+    color: var(--color-ink);
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-signal);
+    outline-offset: 1px;
+    border-radius: 3px;
+  }
+
+  ::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+  }
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  ::-webkit-scrollbar-thumb {
+    background: var(--color-line-strong);
+    border-radius: 999px;
+    border: 2px solid var(--color-surface-0);
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    background: var(--color-ink-3);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      transition-duration: 0.01ms !important;
+    }
+  }
+}
+
+@layer components {
+  .panel {
+    background: var(--color-surface-1);
+    border: 1px solid var(--color-line);
+    border-radius: var(--radius-panel);
+  }
+
+  .panel-quiet {
+    background: color-mix(in oklab, var(--color-surface-1) 70%, transparent);
+    border: 1px solid var(--color-line);
+    border-radius: var(--radius-panel);
+  }
+
+  .label {
+    font-family: var(--font-mono);
+    font-size: var(--text-2xs);
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--color-ink-3);
+  }
+
+  .hairline-t {
+    border-top: 1px solid var(--color-line);
+  }
+  .hairline-b {
+    border-bottom: 1px solid var(--color-line);
+  }
+  .hairline-r {
+    border-right: 1px solid var(--color-line);
+  }
+
+  .row-h {
+    height: var(--row-h);
+  }
+
+  .clip {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  /* Live stream health pill: colour only ever encodes state. */
+  .live-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 999px;
+    display: inline-block;
+  }
+  .live-dot[data-state="open"] {
+    background: var(--color-ok);
+    box-shadow: 0 0 0 3px color-mix(in oklab, var(--color-ok) 18%, transparent);
+  }
+  .live-dot[data-state="closed"] {
+    background: var(--color-err);
+  }
+  .live-dot[data-state="connecting"] {
+    background: var(--color-warn);
+  }
+
+  .skeleton {
+    background: linear-gradient(
+      90deg,
+      var(--color-surface-2) 25%,
+      var(--color-surface-3) 37%,
+      var(--color-surface-2) 63%
+    );
+    background-size: 400% 100%;
+    animation: pulse-shimmer 1.4s ease infinite;
+    border-radius: 4px;
+  }
+
+  @keyframes pulse-shimmer {
+    0% {
+      background-position: 100% 50%;
+    }
+    100% {
+      background-position: 0 50%;
+    }
+  }
+}

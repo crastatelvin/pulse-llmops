@@ -124,3 +124,5 @@ Legend: `[ ]` not started · `[~]` in progress · `[x]` done & verified
 | M1 | OTLP + native ingest, mapping, 1M-span search | OTLP JSON/protobuf + native batch verified via `scripts/smoke.py`; dedup/idempotency proven by test |
 | M2 | Auth, RBAC, SSE auth, rate limits | 58 pytest tests green, including the 401/403 matrix and revoked-key behaviour |
 | — | `scripts/smoke.py` (live server) | **33/33 checks** |
+| M3 | Design system + shell + explorer + trace detail + live tail | 8 screens build and run; screenshots captured from the app by Playwright |
+| M4 | Analytics: rollups-free aggregate queries, 6 panels, cost Pareto | bench on **1,000,000 spans**: span list p95 21.5 ms, summary 242 ms, timeseries 332 ms — all targets met |

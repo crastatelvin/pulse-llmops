@@ -7,6 +7,7 @@ data. Intervals are chosen so a chart never asks for more than ~1500 points.
 
 from __future__ import annotations
 
+import asyncio
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Any
@@ -63,11 +64,9 @@ class MetricWindow:
 
 
 async def summary(db: Database, project_id: str, window: MetricWindow) -> dict[str, Any]:
-    row = await db.fetchone(
-        """
+    where, params = window.where("s")
+    sql = f"""
         SELECT count(*)                                                        AS span_count,
-               count(DISTINCT trace_id)                                        AS trace_count,
-               count(DISTINCT session_id)                                      AS session_count,
                count(*) FILTER (WHERE status = 'error')                        AS error_count,
                coalesce(sum(cost_usd), 0)::float8                              AS cost_usd,
                coalesce(sum(input_tokens), 0)::bigint                          AS input_tokens,
@@ -79,22 +78,27 @@ async def summary(db: Database, project_id: str, window: MetricWindow) -> dict[s
                percentile_cont(0.95) WITHIN GROUP (ORDER BY ttft_ms)
                    FILTER (WHERE ttft_ms IS NOT NULL)                          AS ttft_p95_ms
         FROM spans s
-        WHERE s.project_id = %s AND s.start_time >= %s AND s.start_time < %s
-          AND (%s::text IS NULL OR s.model = %s)
-          AND (%s::text IS NULL OR s.provider = %s)
-          AND (%s::text IS NULL OR s.environment = %s)
-          AND (%s::text IS NULL OR s.status = %s)
-        """,
+        WHERE {where}
+    """
+    # Trace/session totals come from their own rollup tables: counting distinct
+    # ids over a million spans is the single most expensive part of this query.
+    counts_sql = """
+        SELECT (SELECT count(*) FROM traces
+                 WHERE project_id = %s::uuid AND started_at >= %s AND started_at < %s) AS trace_count,
+               (SELECT count(*) FROM sessions
+                 WHERE project_id = %s::uuid AND started_at >= %s AND started_at < %s) AS session_count
+    """
+    row_task = db.fetchone(sql, params)
+    counts_task = db.fetchone(
+        counts_sql,
         (
-            project_id,
-            window.start,
-            window.end,
-            window.model, window.model,
-            window.provider, window.provider,
-            window.environment, window.environment,
-            window.status, window.status,
+            project_id, window.start, window.end,
+            project_id, window.start, window.end,
         ),
-    ) or {}
+    )
+    row, counts = await asyncio.gather(row_task, counts_task)
+    row = dict(row or {})
+    row.update(counts or {})
     spans = int(row.get("span_count") or 0)
     errors = int(row.get("error_count") or 0)
     row["error_rate_pct"] = round(errors / spans * 100, 3) if spans else 0.0

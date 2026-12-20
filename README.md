@@ -1,320 +1,221 @@
-<div align="center">
+# PULSE — LLM & agent observability
 
-<img src="docs/images/pulse-logo.png" alt="PULSE LLMOps logo" width="180"/>
+**OTel-native tracing, cost accounting, evaluations and alerting for AI applications — on one Postgres database.**
 
-# 📊 PULSE LLMOps
+No collector to run, no vendor in the data path, no ClickHouse cluster, and no API key required to try it.
 
-### Production-Ready LLM Observability Dashboard — Track Latency, Cost, Tokens, Errors, and Live Call Streams
-
-[![Python](https://img.shields.io/badge/Python-3.12%2B-3776AB?style=for-the-badge&logo=python&logoColor=white)](https://www.python.org/)
-[![FastAPI](https://img.shields.io/badge/FastAPI-0.136%2B-009688?style=for-the-badge&logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com/)
-[![React](https://img.shields.io/badge/React-18.x-61DAFB?style=for-the-badge&logo=react&logoColor=black)](https://react.dev/)
-[![Recharts](https://img.shields.io/badge/Recharts-2.x-ff6b6b?style=for-the-badge)](https://recharts.org/en-US/)
-[![Groq](https://img.shields.io/badge/Groq-llama--3.1--8b--instant-F55036?style=for-the-badge)](https://groq.com/)
-[![Docker](https://img.shields.io/badge/Docker-Compose-2496ED?style=for-the-badge&logo=docker&logoColor=white)](https://www.docker.com/)
-[![CI](https://img.shields.io/badge/CI-GitHub_Actions-2088FF?style=for-the-badge&logo=githubactions&logoColor=white)](https://github.com/features/actions)
-
-<br/>
-
-> **PULSE LLMOps** is a full-stack observability platform for AI workloads. It captures every LLM call (live playground calls or tracked external app traffic), computes latency/token/cost/error metrics, stores full request-response traces, streams updates over WebSockets, and visualizes operations in a real-time dashboard.
-
-<br/>
-
-![Live Dashboard](https://img.shields.io/badge/Mode-Live_WebSocket_Updates-5aa6ff?style=for-the-badge) ![Security](https://img.shields.io/badge/Security-API_Key_+_Rate_Limit-b189ff?style=for-the-badge) ![Demo Ready](https://img.shields.io/badge/Demo-One_Click_Support_Tickets-41c77a?style=for-the-badge)
-
-</div>
+![Overview](docs/screenshots/overview.png)
 
 ---
 
-## 📋 Table of Contents
+## What this is
 
-- [Overview](#-overview)
-- [Application Preview](#-application-preview)
-- [Features](#-features)
-- [Architecture](#-architecture)
-- [Tech Stack](#-tech-stack)
-- [Project Structure](#-project-structure)
-- [Installation](#-installation)
-- [Usage](#-usage)
-- [Example App Demonstration](#-example-app-demonstration)
-- [API Reference](#-api-reference)
-- [Configuration](#-configuration)
-- [Testing](#-testing)
-- [Security Notes](#-security-notes)
+PULSE ingests real telemetry from AI applications and turns it into operational answers:
+
+- **Why is p95 latency up?** → per-model, per-release latency trends with gap-filled buckets
+- **What is costing money?** → server-side cost from token counts, Pareto by model, cache-read accounting
+- **What broke?** → trace waterfall with agent → tool → inference nesting, tool arguments, error types
+- **Is quality holding?** → deterministic checkers plus sampled LLM judges, with the judge's own call traced
+- **Who finds out?** → deduplicated incidents, silences, HMAC-signed webhooks
+
+It is a single service plus a worker, both talking to Postgres. That is the whole deployment.
 
 ---
 
-## 🧠 Overview
+## Quick start
 
-PULSE is built for teams shipping AI features who need to answer operational questions quickly:
-
-- Why are responses getting slower?
-- Which model is costing more?
-- How often are calls failing?
-- Which sessions had poor prompt quality or high hallucination risk?
-
-Instead of treating AI calls as opaque events, PULSE turns them into structured telemetry. Every call is persisted, scored, aggregated, and surfaced in a dense operations dashboard.
-
----
-
-## 🖼️ Application Preview
-
-<div align="center">
-
-### Dashboard Overview
-![Dashboard Overview](docs/screenshots/dashboard-overview.svg)
-
-### One-Click Demo Run
-![Demo Run](docs/screenshots/demo-run.svg)
-
-### Call Detail Inspector
-![Call Detail](docs/screenshots/call-detail.svg)
-
-</div>
-
----
-
-## ✨ Features
-
-| Feature | Description |
-|---|---|
-| 📈 **Live KPI Dashboard** | Total calls, error rate, average latency, and estimated cost in real time |
-| 📊 **Timeseries Charts** | Latency and token trends from persisted call history |
-| 🧾 **Call Trace Log** | Prompt, response, model, status, latency, and token details per call |
-| 🚨 **Alert Engine** | Threshold alerts for latency spikes, failures, and accumulated cost |
-| ▶️ **Playground Calls** | Run direct model prompts from API and track as first-class telemetry |
-| 🔌 **External App Tracking** | Any app can send telemetry to `POST /track` |
-| 🧪 **One-Click Demo Tickets** | Dashboard button runs a realistic support-ticket workload |
-| 🔐 **Phase-2 Security** | API-key auth + per-IP in-memory rate limiting |
-| 🐳 **Deployment Ready** | Dockerfiles + `docker-compose.yml` included |
-| ✅ **CI Pipeline** | GitHub Actions runs backend tests and frontend production build |
-
----
-
-## 🏗️ Architecture
-
-```text
-┌─────────────────────────────────────────────────────────────┐
-│                      React Dashboard                        │
-│   KPI cards • charts • recent calls • alerts • demo run    │
-└───────────────┬─────────────────────────────────────────────┘
-                │ HTTP + WebSocket
-┌───────────────▼─────────────────────────────────────────────┐
-│                      FastAPI Backend                        │
-│                                                             │
-│  /track         ingest external app telemetry               │
-│  /playground    run tracked Groq calls                      │
-│  /demo/run-support  run 3 realistic support demo tickets    │
-│  /metrics/*     summary, timeseries, model breakdown        │
-│  /calls, /alerts persisted observability records            │
-│  /ws            live broadcast on new calls + alerts        │
-└───────────────┬─────────────────────────────────────────────┘
-                │
-      ┌─────────▼─────────┐          ┌────────────────────────┐
-      │ SQLite + aiosqlite│          │ Groq API (LLM provider)│
-      │ calls + alerts    │          │ llama-3.1-8b-instant   │
-      └───────────────────┘          └────────────────────────┘
-```
-
----
-
-## 🛠️ Tech Stack
-
-| Layer | Technology |
-|---|---|
-| **Frontend** | React 18, React Scripts, Recharts, Axios |
-| **Backend** | FastAPI, Uvicorn, Pydantic, aiosqlite |
-| **LLM Provider** | Groq Python SDK (`groq`) |
-| **Realtime** | FastAPI WebSockets |
-| **Storage** | SQLite (`pulse.db`) |
-| **Security** | API key middleware + in-memory rate limiter |
-| **DevOps** | Docker, Docker Compose, GitHub Actions |
-| **Testing** | Pytest |
-
----
-
-## 📁 Project Structure
-
-```text
-pulse-llmops/
-├── backend/
-│   ├── main.py
-│   ├── groq_service.py
-│   ├── database.py
-│   ├── alert_engine.py
-│   ├── analyzer.py
-│   ├── rate_limiter.py
-│   ├── schemas.py
-│   ├── settings.py
-│   ├── tests/test_api.py
-│   ├── requirements.txt
-│   ├── Dockerfile
-│   └── .env.example
-├── frontend/
-│   ├── src/pages/DashboardPage.jsx
-│   ├── src/services/api.js
-│   ├── src/styles/globals.css
-│   ├── Dockerfile
-│   └── package.json
-├── examples/
-│   └── support_bot_demo.py
-├── .github/workflows/ci.yml
-├── docker-compose.yml
-└── README.md
-```
-
----
-
-## 🚀 Installation
-
-### Prerequisites
-- Python 3.12+
-- Node.js 18+
-- Groq API key
-
-### Backend
 ```bash
-cd backend
-python -m venv venv
-venv\Scripts\activate
-pip install -r requirements.txt
-copy .env.example .env
-uvicorn main:app --reload --host 0.0.0.0 --port 8000
+git clone https://github.com/crastatelvin/pulse-llmops
+cd pulse-llmops
+make install                # uv env + node modules
+make migrate                # creates and migrates the database
+make dev                    # api :8080 · worker · web :5173
 ```
 
-### Frontend
+Open <http://localhost:5173>, create an account, and you get a project and an ingest key.
+
+**No LLM credentials?** PULSE runs a deterministic **mock provider** for the playground and judges, labelled
+`mock` everywhere it appears, so every feature is demonstrable offline. Add `PULSE_GROQ_API_KEY` or
+`PULSE_OPENAI_API_KEY` to use real models.
+
+Press **Generate demo traces** on the Overview screen to seed realistic multi-span agent traces through the
+real ingest path (marked `pulse.demo=true`, never mixed into production data silently).
+
+Requirements: Python ≥ 3.12, Node ≥ 20, PostgreSQL ≥ 15 with the `pgvector`, `pg_trgm` and `pgcrypto`
+extensions available. No Docker needed (a compose file is not required and is not shipped).
+
+---
+
+## Send real telemetry
+
+### Any OpenTelemetry-instrumented app (recommended)
+
+Point an OTel exporter at PULSE and use the GenAI semantic conventions — PULSE maps **semconv v0.1.0 and the
+pre-1.42 legacy names** at the same time, plus OpenInference attributes:
+
 ```bash
-cd frontend
-npm install
-npm start
+export OTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:8080
+export OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf
+export OTEL_EXPORTER_OTLP_HEADERS=x-api-key=pulse_<prefix>_<secret>
 ```
 
-### Local URLs
-- Dashboard: `http://localhost:3000`
-- API: `http://localhost:8000`
-- Swagger: `http://localhost:8000/docs`
-- Health: `http://localhost:8000/health`
+`POST /v1/traces` accepts `application/x-protobuf` **and** `application/json`, returns OTLP
+`partialSuccess` semantics, and never fails a whole export because one span was malformed.
 
----
+### Native batched ingest (any language, one curl)
 
-## 💻 Usage
-
-### 1) Track external app calls
-Send your app’s call telemetry to:
-- `POST /track`
-
-### 2) Use integrated playground
-Run model prompts via:
-- `POST /playground`
-
-### 3) Observe live dashboard
-Watch KPI/cards/charts/calls update automatically via:
-- polling + WebSocket events from `/ws`
-
-### 4) Run one-click demo from UI
-Click **Run Demo Tickets** in the dashboard header to simulate a support workflow and track 3 fresh calls end-to-end.
-
----
-
-## 🧪 Example App Demonstration
-
-PULSE includes a realistic external app simulator:
-- `examples/support_bot_demo.py`
-
-It:
-1. Calls Groq for support-ticket replies.
-2. Sends each call to `POST /track`.
-3. Lets you verify full ingestion in dashboard and `GET /calls`.
-
-Run:
-```powershell
-$env:GROQ_API_KEY="your_groq_key"
-$env:PULSE_URL="http://localhost:8000"
-python .\examples\support_bot_demo.py
+```bash
+curl -X POST http://127.0.0.1:8080/v1/ingest \
+  -H "x-api-key: $PULSE_KEY" -H "content-type: application/json" \
+  -d '{"sdk":"my-app","spans":[{
+        "trace_id":"4bf92f3577b34da6a3ce929d0e0e4736",
+        "span_id":"00f067aa0ba902b7",
+        "name":"chat.support_reply","kind":"llm",
+        "provider":"groq","model":"llama-3.1-8b-instant",
+        "input_tokens":412,"output_tokens":128,"duration_ms":820,
+        "session_id":"s-1","input":"where is my invoice?","output":"resending it now"
+      }]}'
 ```
 
+Idempotent on `(project, trace, span, start_time)`, so retries and duplicate deliveries are safe.
+
 ---
 
-## 🔌 API Reference
+## Screens
 
-| Method | Endpoint | Description |
+| | |
+|---|---|
+| ![Traces](docs/screenshots/traces.png) **Trace explorer** — filters live in the URL, virtualized rows, keyset pagination | ![Trace detail](docs/screenshots/trace-detail.png) **Waterfall** — agent → retrieval → inference → tool, with a span inspector |
+| ![Live tail](docs/screenshots/live.png) **Live tail** — real SSE stream, pausable | ![Playground](docs/screenshots/playground.png) **Playground** — token streaming, live cost, every run recorded as a span |
+| ![Evaluations](docs/screenshots/evaluations.png) **Evaluations** — deterministic checkers + sampled judges | ![Alerts](docs/screenshots/alerts.png) **Alerts** — one incident per event, dedup/silence/resolve |
+| ![Settings](docs/screenshots/settings.png) **Settings** — capture policy, retention, keys, quickstart | |
+
+All screenshots are captured from the running application by `apps/web/scripts/screenshot.mjs`
+(real browser → real session → real API). None are mockups.
+
+---
+
+## How it works
+
+```
+SDKs / OTel collector ──▶ POST /v1/traces (OTLP) · POST /v1/ingest (native)
+                             │ validate → map gen_ai.* → redact → cost → batch
+                       ┌─────▼──────────────────────────────┐
+                       │ PostgreSQL 18                      │
+                       │  spans (hour partitions, BRIN)     │
+                       │  span_payloads (fat JSONB, isolated)│
+                       │  traces · sessions (rollups)        │
+                       │  scores · evaluators · datasets     │
+                       │  prompts · alert rules · audit      │
+                       │  span_embeddings (pgvector)         │
+                       │  job_queue (SKIP LOCKED)            │
+                       └─────┬──────────────────────────────┘
+                   LISTEN/NOTIFY              │
+              ┌──────────▼──────────┐   ┌─────▼────────────┐
+              │ GET /v1/stream (SSE)│   │ pulse-worker     │
+              │ authed · resumable  │   │ judges·rollups·  │
+              └──────────┬──────────┘   │ alerts·retention │
+                         │              └──────────────────┘
+                   React 19 SPA (Vite, Tailwind 4, uPlot)
+```
+
+Design notes worth knowing:
+
+- **Narrow columns for queries, fat payloads isolated** in `span_payloads`, which only the detail view and
+  the judge worker read. This is the idea people reach for ClickHouse for, expressed in Postgres.
+- **Rollups are recomputed, not incremented**, so retries and out-of-order batches converge.
+- **Cost is computed server-side** from an effective-dated price table; a client-supplied cost is stored
+  separately as `reported_cost_usd` for reconciliation only.
+- **SSE over `LISTEN/NOTIFY`**, so every API worker streams correctly — the v1 design could only reach
+  sockets held by the worker that took the request.
+- **Judge sampling is deterministic** (`sha256(evaluator, span) % 10000`), so a span is always in or out of a
+  sample and any decision can be audited.
+- **The judge's own LLM call is a traced span** (`judge_span_id`), so evaluation spend never hides.
+
+---
+
+## API surface
+
+62 endpoints, documented at `/docs` (OpenAPI 3.1). The important ones:
+
+| Method | Path | Purpose |
 |---|---|---|
-| `GET` | `/health` | Health status |
-| `GET` | `/metrics/summary` | Aggregate KPIs |
-| `GET` | `/metrics/timeseries?hours=24` | Time bucket metrics |
-| `GET` | `/metrics/models` | Per-model aggregates |
-| `GET` | `/calls?limit=50&offset=0` | Recent call records |
-| `GET` | `/calls/{call_id}` | Single call detail |
-| `GET` | `/alerts` | Active alerts |
-| `POST` | `/track` | Ingest external call telemetry |
-| `POST` | `/playground` | Run a tracked Groq call |
-| `POST` | `/demo/run-support` | Execute built-in support demo workload |
-| `WS` | `/ws` | Live event stream |
+| `POST` | `/v1/traces` | OTLP/HTTP export (protobuf + JSON) |
+| `POST` | `/v1/ingest` | Native batched spans, idempotent |
+| `POST` | `/v1/scores` | Attach an external evaluation result |
+| `GET` | `/v1/spans`, `/v1/traces`, `/v1/sessions` | Query with the shared filter DSL, keyset pagination |
+| `GET` | `/v1/metrics/{summary,timeseries,breakdown,cost-pareto,ttft}` | Aggregates with gap-fill |
+| `POST` | `/v1/evaluators/{id}/run` | Score a window with deterministic checks or a judge |
+| `POST` | `/v1/alerts/evaluate` | Run the rule engine now (also runs in the worker) |
+| `POST` | `/v1/prompts/{id}/ab` | A/B two prompt versions on one input |
+| `POST` | `/v1/playground/stream` | Streamed completion, recorded as a span |
+| `GET` | `/v1/stream` | Authenticated SSE, resumable via `Last-Event-ID` |
+
+Errors are RFC 9457 `application/problem+json`.
 
 ---
 
-## ⚙️ Configuration
-
-Set in `backend/.env`:
+## Verification
 
 ```bash
-GROQ_API_KEY=your_groq_api_key_here
-API_KEY=
-APP_ENV=development
-DB_PATH=./pulse.db
-ALLOW_CORS_ORIGINS=http://localhost:3000
-RATE_LIMIT_PER_MINUTE=120
-COST_PER_1K_INPUT_TOKENS=0.00015
-COST_PER_1K_OUTPUT_TOKENS=0.0006
-LATENCY_ALERT_MS=5000
-ERROR_RATE_ALERT_PCT=10
-DAILY_COST_ALERT_USD=1.0
+make test        # 58 tests against a real PostgreSQL database
+make bench       # performance claims, measured against a running API
+python scripts/smoke.py --url http://127.0.0.1:8080   # 33 live checks
 ```
 
----
-
-## 🧪 Testing
-
-```bash
-# Backend tests
-cd backend
-venv\Scripts\python -m pytest -q
-
-# Frontend production build
-cd ../frontend
-npm run build
-```
+The suite covers the GenAI mapper (current + legacy + OpenInference names), cost maths, PII redaction,
+deterministic sampling, all nine checkers, the auth/RBAC matrix, key revocation, idempotent ingest, capture
+policy, keyset pagination, trace/session rollups, metrics, evaluators (including the traced judge), alert
+dedup and resolution, prompt rendering and A/B, and SSE authentication.
 
 ---
 
-## ☁️ Deployment
+## Measured on 1,000,000 spans
 
-- Backend (Render): use `render.yaml` at repo root and set `GROQ_API_KEY` / `API_KEY` in Render secrets.
-- Frontend (Vercel): deploy `frontend/` and set:
-  - `REACT_APP_API_URL=https://<your-render-backend>.onrender.com`
-  - `REACT_APP_WS_URL=wss://<your-render-backend>.onrender.com/ws`
+`scripts/seed.py --spans 1000000` then `scripts/bench.py` (Postgres 18.7, 6 cores, no cache in front):
+
+| query | p50 | p95 | target |
+|---|---|---|---|
+| `GET /v1/spans` (50 rows) | 9.8 ms | 21.5 ms | 250 ms |
+| `GET /v1/spans` filtered + sorted by cost | 135.1 ms | 246.8 ms | 250 ms |
+| `GET /v1/traces` | 8.9 ms | 12.4 ms | 250 ms |
+| `GET /v1/metrics/summary` | 226.9 ms | 242.1 ms | 400 ms |
+| `GET /v1/metrics/timeseries` (24 h) | 232.3 ms | 331.7 ms | 400 ms |
+| `GET /v1/metrics/breakdown` | 170.8 ms | 316.4 ms | 400 ms |
+| `GET /v1/facets` | 108.3 ms | 266.0 ms | 400 ms |
+
+Two changes were made **because** the benchmark failed the first time: a covering index for the summary
+window, and reading trace/session totals from their rollup tables instead of `count(DISTINCT …)` over a
+million rows (which alone cost ~350 ms).
+
+## Maturity — stated honestly
+
+This is a working system, not a claim of infinite scale.
+
+**Solid:** ingest correctness and idempotency, the GenAI mapping, server-side cost, dedup/resolve alerting,
+deterministic sampling, the trace/span model, the test suite.
+
+**Bounded by design:** a single Postgres instance. At a few million spans retention keeps queries fast
+(partitions + BRIN + rollups); beyond that, the documented next step is a columnar store, and the repository
+does not pretend otherwise.
+
+**Not built yet:** MCP server, Python/TS SDK packages, semantic (pgvector) search UI, and Prometheus wiring
+beyond the endpoint. These are tracked in [`docs/TRACKER.md`](docs/TRACKER.md) — the plan is public precisely
+so the gap between "planned" and "working" stays visible.
+
+**Security posture:** API keys are shown once and stored as SHA-256 digests; sessions are short-lived HS256
+JWTs with membership re-checked per request; SSE is authenticated and project-scoped; capture defaults can be
+`none` (counts only) and PII redaction runs before persistence. Rotate `PULSE_JWT_SECRET` for any real
+deployment.
 
 ---
 
-## 🔒 Security Notes
+## Documentation
 
-- Never commit real API keys.
-- Restrict CORS origins before public deployment.
-- Replace SQLite with Postgres for multi-user production load.
-- Add key rotation and secret storage via deployment platform secrets.
-
----
-
+- [`docs/PLAN.md`](docs/PLAN.md) — the engineering plan: research, architecture, data model, milestones
+- [`docs/TRACKER.md`](docs/TRACKER.md) — what is done, with the gate that proved it
+- [`docs/adr/`](docs/adr/) — decision records and the alternatives that lost
 
 ## License
 
-This project is licensed under the MIT License. See [LICENSE](./LICENSE).
-
----
-
-<div align="center">
-
-Built for teams that want AI features with production-grade visibility.
-
-</div>
-
+MIT — see [LICENSE](LICENSE).

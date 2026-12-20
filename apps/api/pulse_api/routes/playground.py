@@ -294,12 +294,13 @@ async def generate_demo(request: Request, body: DemoIn, ctx: Ctx = Depends(get_c
                 },
             )
         )
+        root_id = records[-1].span_id
         records.append(
             _demo_span(
                 project_id=ctx.project_id, trace_id=trace_id, session_id=session_id,
                 user_id=user_id, name="retrieval.kb_search", kind="retrieval",
                 started=started, offset_ms=20, duration_ms=rng.randint(60, 260),
-                extra={"operation": "retrieval"},
+                extra={"operation": "retrieval", "parent_span_id": root_id},
             )
         )
         records.append(
@@ -308,6 +309,7 @@ async def generate_demo(request: Request, body: DemoIn, ctx: Ctx = Depends(get_c
                 user_id=user_id, name=f"gen_ai.client.inference {model}", kind="llm",
                 started=started, offset_ms=300, duration_ms=rng.randint(320, 1800),
                 extra={
+                    "parent_span_id": root_id,
                     "provider": provider,
                     "model": model,
                     "operation": "chat",
@@ -328,6 +330,7 @@ async def generate_demo(request: Request, body: DemoIn, ctx: Ctx = Depends(get_c
                 user_id=user_id, name="execute_tool.crm_lookup", kind="tool",
                 started=started, offset_ms=900, duration_ms=rng.randint(40, 1800),
                 extra={
+                    "parent_span_id": root_id,
                     "operation": "execute_tool",
                     "status": "error" if failing else "ok",
                     "error_type": "TimeoutError" if failing else None,
