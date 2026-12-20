@@ -105,7 +105,7 @@ Legend: `[ ]` not started · `[~]` in progress · `[x]` done & verified
 - [x] Sign-in screen rebuilt as a product surface with a live trace preview and one-click demo workspace
 - [x] `examples/otel_app` — real OpenTelemetry SDK + OTLP exporter, verified end to end
 - [x] MCP server — 8 read tools over stdio (`packages/mcp-server`), 7/7 smoke checks
-- [~] Worker: partitions, alert evaluation, scheduled evals, retention drops — done; Parquet export pending
+- [x] Worker: partitions, alert evaluation, scheduled evals, retention (Parquet export → verify → drop)
 - [x] ADR-001..011 recorded (`docs/adr/README.md`)
 - [x] README rewritten with screenshots captured from the app
 - [x] Browser E2E assertions (`make e2e`) — 16/16 checks, including 'no console errors' and 'no 404s'
@@ -126,7 +126,8 @@ Legend: `[ ]` not started · `[~]` in progress · `[x]` done & verified
 | M6 | Alerts | fires once, dedups, resolves; webhook signature verified |
 | M7 | Providers | 18 providers; `auto` finds local runtimes by probing; model discovery live; 24 provider tests |
 | M7 | SDK + CLI | `examples/sdk_demo.py` → 12 spans with correct parent links, cost and kinds; `pulse doctor` green |
-| — | Tests | **97 passing** (84 API + 8 py SDK + 5 ts SDK) |
+| — | Tests | **102 passing** (89 API + 8 py SDK + 5 ts SDK) |
+| M7 | Retention | cold partition → Parquet (zstd) → row count verified → dropped → audit row; 5 tests, including the abort-when-export-fails path |
 | M7 | MCP server | 8 tools over stdio; `packages/mcp-server/smoke.py` 7/7 against a live API |
 | UI | Sign-in | rebuilt; desktop + 390px screenshots inspected, no console errors |
 | M7 | TS SDK | 5 node:test tests (batching, nesting, errors, disabled, failing server) |

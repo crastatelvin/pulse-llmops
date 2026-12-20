@@ -107,6 +107,9 @@ class Settings(BaseSettings):
 
     # --- retention ---------------------------------------------------------
     retention_days_default: int = 30
+    export_dir: str = "./exports"
+    export_enabled: bool = True
+    drop_after_export: bool = True
     partition_days_back: int = 14
     partition_days_forward: int = 7
 

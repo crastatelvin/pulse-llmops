@@ -14,7 +14,6 @@ import logging
 import os
 import signal
 import socket
-from datetime import UTC, datetime
 
 from .alerts.deliver import deliver
 from .alerts.evaluate import evaluate_project
@@ -75,32 +74,22 @@ class Worker:
         return total
 
     async def apply_retention(self) -> int:
-        """Drop partitions older than each project's retention window."""
-        dropped = 0
-        try:
-            rows = await self.db.fetch(
-                """SELECT c.relname AS partition FROM pg_class c
-                   JOIN pg_namespace n ON n.oid = c.relnamespace
-                   WHERE n.nspname = current_schema() AND c.relname ~ '^spans_[0-9]{8}$'"""
-            )
-            oldest_retention = await self.db.fetchval(
-                "SELECT coalesce(min(retention_days), 30) FROM projects"
-            )
-            cutoff = datetime.now(tz=UTC).date().toordinal() - int(oldest_retention or 30)
-            for row in rows:
-                name = row["partition"]
-                stamp = name.split("_")[1]
-                try:
-                    day = datetime.strptime(stamp, "%Y%m%d").date()
-                except ValueError:
-                    continue
-                if day.toordinal() < cutoff:
-                    await self.db.execute(f"DROP TABLE IF EXISTS {name}")
-                    dropped += 1
-                    log.info("dropped partition %s", name)
-        except Exception:
-            log.warning("retention pass failed", exc_info=True)
-        return dropped
+        """Export cold partitions to Parquet, verify them, then drop them."""
+        from .retention import run_retention
+
+        results = await run_retention(self.db, self.settings)
+        for result in results:
+            if result.error:
+                log.warning("retention failed for %s: %s", result.partition, result.error)
+            else:
+                log.info(
+                    "retention exported %s rows=%s writer=%s dropped=%s",
+                    result.partition,
+                    result.rows,
+                    result.writer,
+                    result.dropped,
+                )
+        return sum(1 for r in results if r.dropped)
 
     async def run(self) -> None:
         await self.db.open()

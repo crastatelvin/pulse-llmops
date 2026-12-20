@@ -8,7 +8,7 @@
 OTLP-native ingest · server-side cost · sampled evaluations · deduplicated alerting
 
 [![CI](https://github.com/crastatelvin/pulse-llmops/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/crastatelvin/pulse-llmops/actions/workflows/ci.yml)
-[![tests](https://img.shields.io/badge/tests-97%20passing%20%2B%2021%20e2e-34d399?style=for-the-badge)](apps/api/tests)
+[![tests](https://img.shields.io/badge/tests-102%20passing%20%2B%2021%20e2e-34d399?style=for-the-badge)](apps/api/tests)
 [![license](https://img.shields.io/badge/license-MIT-3b82f6?style=for-the-badge)](LICENSE)
 
 [![Python](https://img.shields.io/badge/Python-3.12+-3776AB?style=for-the-badge&logo=python&logoColor=white)](apps/api)
@@ -228,6 +228,22 @@ over a million rows (which alone cost ~350 ms).
 OpenAPI 3.1 at **/docs**. Errors are RFC 9457 `problem+json`. Lists are keyset-paginated and share one
 filter DSL: `from, to, model, provider, status, kind, session_id, user_id, q, min_cost, max_cost, min_latency, max_latency, attr=k:v, sort, limit, cursor`.
 
+## Retention — export, verify, then drop
+
+Daily partitions older than a project's `retention_days` are written to Parquet, **read back and
+counted**, and only then dropped. If any step fails the partition stays. The rule: nothing is deleted
+before it is readable somewhere else.
+
+```bash
+GET  /v1/retention        # partitions, ages, which ones are cold
+POST /v1/retention/run    # export → verify → drop (admin scope)
+```
+
+Verified end to end: a cold partition of 3 spans → `spans_20260110.parquet` (zstd, 8.3 kB) → 3 rows
+read back → partition dropped → audit entry written. `pulse-worker` runs the same function on its
+6-hour cycle, and the catch-all `spans_default` partition is exported but never dropped (out-of-range
+rows land there, so removing it would break inserts).
+
 ## Privacy and security
 
 - **Capture policy is a setting**: `none` (counts and cost only) · `metadata` · `full`.
@@ -256,7 +272,7 @@ make bench       # the performance table above
 make e2e         # Playwright (driver + screenshots)
 ```
 
-97 tests (84 API + 8 Python SDK + 5 TypeScript SDK) plus **21 browser assertions** in `make e2e`, which
+102 tests (89 API + 8 Python SDK + 5 TypeScript SDK) plus **21 browser assertions** in `make e2e`, which
 also fails on any console error or 404. CI runs ruff, migrations and the API suite against a
 `pgvector/pg18` service, plus a web typecheck and build.
 
@@ -265,9 +281,9 @@ also fails on any console error or 404. CI runs ruff, migrations and the API sui
 Production-grade: ingest correctness and idempotency, the cost engine, the data model and its
 indexes, auth and scoping, the benchmarked query paths, the SDK's fail-open behaviour.
 
-Not finished: Parquet export of cold partitions, semantic search over payloads (pgvector schema is in
-place, embeddings are not wired to a provider yet), and horizontal scale beyond one Postgres instance —
-the path to ClickHouse is documented in the ADRs rather than pretended away.
+Not finished: semantic search over payloads (the pgvector schema is in place, embeddings are not wired
+to a provider yet), and horizontal scale beyond one Postgres instance — the path to ClickHouse is
+documented in the ADRs rather than pretended away.
 
 ## Documentation
 

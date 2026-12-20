@@ -74,6 +74,50 @@ async def get_scores(span_id: str, ctx: Ctx = Depends(get_ctx)) -> dict:
     return {"items": rows}
 
 
+@router.get("/retention")
+async def retention_status(ctx: Ctx = Depends(get_ctx)) -> dict:
+    """Partitions, their age, and what is queued for export."""
+    ctx.principal.require("read")
+    from ..retention import cold_partitions, list_partitions
+
+    partitions = await list_partitions(ctx.db)
+    project = await ctx.db.fetchone(
+        "SELECT retention_days FROM projects WHERE id = %s::uuid", (ctx.project_id,)
+    )
+    retention = int((project or {}).get("retention_days") or ctx.settings.retention_days_default)
+    cold = {p.name for p in cold_partitions(partitions, retention)}
+    return {
+        "retention_days": retention,
+        "export_dir": ctx.settings.export_dir,
+        "drop_after_export": ctx.settings.drop_after_export,
+        "partitions": [
+            {
+                "name": p.name,
+                "day": p.day.isoformat() if p.day else None,
+                "rows": p.rows,
+                "bytes": p.size_bytes,
+                "cold": p.name in cold,
+            }
+            for p in partitions
+        ],
+    }
+
+
+@router.post("/retention/run")
+async def retention_run(ctx: Ctx = Depends(get_ctx)) -> dict:
+    """Export expired partitions, verify them, then drop them."""
+    ctx.principal.require("admin")
+    from ..retention import run_retention
+
+    results = await run_retention(ctx.db, ctx.settings)
+    return {
+        "exported": [r.as_dict() for r in results],
+        "count": len(results),
+        "dropped": sum(1 for r in results if r.dropped),
+        "failed": sum(1 for r in results if r.error),
+    }
+
+
 @router.get("/facets")
 async def facets(
     ctx: Ctx = Depends(get_ctx),
