@@ -474,7 +474,7 @@ Graphite surfaces, hairline rules instead of card soup, **one** signal accent, c
 | **M4** | Analytics | 6 uPlot panels on rollups; breakdowns; cost engine + reconciliation; budget guard; §12 perf numbers met |
 | **M5** | Quality | deterministic evaluators (no provider needed) + judged scoring with a provider; hash sampling proven; scores inbox; datasets + experiment compare with significance |
 | **M6** | Alerts + prompts | dedup/silence/resolve proven; exactly one webhook per incident with valid HMAC; prompt versions + A/B diff + streaming playground |
-| **M7** | SDKs · MCP · docs | py + ts SDK demos ingest via OTel; MCP answers a real query; `pulse doctor` green; README rewritten with real screenshots; CI fully green |
+| **M7** | SDKs · MCP · docs | py + ts SDKs ingest via OTel; MCP answers a real query; `pulse doctor` green; README rewritten with real screenshots; CI fully green |
 
 ---
 
@@ -489,7 +489,7 @@ Graphite surfaces, hairline rules instead of card soup, **one** signal accent, c
 | Risk | Handling |
 |---|---|
 | No LLM keys on the box | model-dependent paths are covered by an in-test provider double; production code has no fake provider, and a missing one is reported as a 503 with the fix |
-| Scope | strictly ordered milestones, each independently demoable; the product is coherent at M3 and M4 |
+| Scope | strictly ordered milestones, each independently verifiable; the product is coherent at M3 and M4 |
 | semconv churn | one mapping module, dual-name support, golden fixtures, pinned constant |
 | Postgres-as-OLAP ceiling near ~10M spans | partitions + BRIN + rollups; documented ClickHouse migration path, stated honestly |
 | Flaky judge tests | a deterministic in-test provider double in CI, tolerance bands, and the judge's model pinned per evaluator |

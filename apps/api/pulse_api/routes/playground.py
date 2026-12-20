@@ -83,7 +83,6 @@ async def stream(
                 "span_id": span_id,
                 "model": model,
                 "provider": provider.name,
-                "mocked": provider.name == "mock",
                 "session_id": session_id,
                 "estimated_prompt_tokens": estimate_tokens(llm_request.prompt),
             },
@@ -146,7 +145,6 @@ async def stream(
                 "cost_usd": float(cost),
                 "price_known": price_known,
                 "provider": provider.name,
-                "mocked": provider.name == "mock",
                 "error": error,
                 "trace_id": trace_id,
                 "span_id": span_id,
@@ -190,7 +188,6 @@ async def compare(body: CompareIn, ctx: Ctx = Depends(get_ctx)) -> dict:
                     "cost_usd": float(cost),
                     "latency_ms": round(response.latency_ms, 1),
                     "price_known": price_known,
-                    "mocked": response.mocked,
                     "error": "",
                 }
             )
