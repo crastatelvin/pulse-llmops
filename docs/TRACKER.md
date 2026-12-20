@@ -77,7 +77,7 @@ Legend: `[ ]` not started · `[~]` in progress · `[x]` done & verified
 - [x] `POST /v1/evaluators/{id}/run`, `/v1/scores`, human review PATCH
 - [x] Datasets, experiment runs, pairwise bootstrap significance, "not distinguishable from noise" verdict
 - [x] Evaluations screen + scores inbox; create/run evaluators from the UI
-- [~] Datasets & experiment-compare UI (API complete, screens not built yet)
+- [x] Datasets & experiment-compare screens — items, runs, A/B with a paired-bootstrap verdict
 
 ## M6 — Alerts + prompts + playground  ✅
 
@@ -88,7 +88,8 @@ Legend: `[ ]` not started · `[~]` in progress · `[x]` done & verified
 - [x] Prompts: versions, variables, labels, label→version resolution with fallback
 - [x] `POST /v1/prompts/{id}/run` and `/ab` (two versions, delta of cost/latency/tokens)
 - [x] Playground: SSE token streaming, live usage/cost, model compare, price preview
-- [~] Prompt management UI (versions/diff/labels) and channel management UI
+- [x] Prompt screen — versions, variables, labels, run, A/B with deltas
+- [x] Alert channels — create, test, delete, attach to a rule
 
 ## M7 — Providers · SDK · CLI  `[~]`
 
@@ -125,10 +126,11 @@ Legend: `[ ]` not started · `[~]` in progress · `[x]` done & verified
 | M6 | Alerts | fires once, dedups, resolves; webhook signature verified |
 | M7 | Providers | 18 providers; `auto` finds local runtimes by probing; model discovery live; 24 provider tests |
 | M7 | SDK + CLI | `examples/sdk_demo.py` → 12 spans with correct parent links, cost and kinds; `pulse doctor` green |
-| — | Tests | **90 passing** (82 API + 8 SDK) |
+| — | Tests | **97 passing** (84 API + 8 py SDK + 5 ts SDK) |
 | M7 | MCP server | 8 tools over stdio; `packages/mcp-server/smoke.py` 7/7 against a live API |
 | UI | Sign-in | rebuilt; desktop + 390px screenshots inspected, no console errors |
 | M7 | TS SDK | 5 node:test tests (batching, nesting, errors, disabled, failing server) |
 | M7 | OTel example | third-party SDK → 12 spans / 3 traces in PULSE, correct kinds and resource attributes |
-| M7 | E2E | 16/16 browser checks green against the live stack |
+| M7 | E2E | 21/21 browser checks green against the live stack, including prompts and datasets |
+| M7 | Datasets | run endpoint was never exercised by tests and 500'd (missing await); found by the new screen, fixed, two tests added |
 | — | Lint | `ruff check` clean for API and SDK |

@@ -71,7 +71,16 @@ export function Textarea(props: TextareaHTMLAttributes<HTMLTextAreaElement>) {
 }
 
 export function Select(props: SelectHTMLAttributes<HTMLSelectElement>) {
-  return <select {...props} className={cn(inputClass, "pr-7", props.className)} />;
+  // Width is opt-in: callers that need a compact control pass their own width,
+  // and it must win over the default without fighting Tailwind specificity.
+  const { className, style, ...rest } = props;
+  return (
+    <select
+      {...rest}
+      style={{ ...style }}
+      className={cn(inputClass.replace("w-full ", ""), "w-full pr-7", className)}
+    />
+  );
 }
 
 export function Switch({ checked, onChange, label }: { checked: boolean; onChange: (v: boolean) => void; label?: string }) {

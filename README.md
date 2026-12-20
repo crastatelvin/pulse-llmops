@@ -8,7 +8,7 @@
 OTLP-native ingest · server-side cost · sampled evaluations · deduplicated alerting
 
 [![CI](https://github.com/crastatelvin/pulse-llmops/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/crastatelvin/pulse-llmops/actions/workflows/ci.yml)
-[![tests](https://img.shields.io/badge/tests-95%20passing%20%2B%2016%20e2e-34d399?style=for-the-badge)](apps/api/tests)
+[![tests](https://img.shields.io/badge/tests-97%20passing%20%2B%2021%20e2e-34d399?style=for-the-badge)](apps/api/tests)
 [![license](https://img.shields.io/badge/license-MIT-3b82f6?style=for-the-badge)](LICENSE)
 
 [![Python](https://img.shields.io/badge/Python-3.12+-3776AB?style=for-the-badge&logo=python&logoColor=white)](apps/api)
@@ -82,7 +82,11 @@ so search, cost, evaluations, alerts and the playground all work out of the box.
 <td><img src="docs/screenshots/evaluations.png" alt="Evaluations" /><br /><sub><b>Evaluations</b> — deterministic checkers and sampled judges</sub></td>
 </tr>
 <tr>
-<td><img src="docs/screenshots/alerts.png" alt="Alerts" /><br /><sub><b>Alerts</b> — rules, incidents, dedup/silence/resolve</sub></td>
+<td><img src="docs/screenshots/prompts.png" alt="Prompts" /><br /><sub><b>Prompts</b> — versions, labels, promote-to-production, A/B with deltas</sub></td>
+<td><img src="docs/screenshots/datasets.png" alt="Datasets" /><br /><sub><b>Datasets</b> — regression suites, experiment runs, paired-bootstrap verdicts</sub></td>
+</tr>
+<tr>
+<td><img src="docs/screenshots/alerts.png" alt="Alerts" /><br /><sub><b>Alerts</b> — rules, incidents, delivery channels with a test button</sub></td>
 <td><img src="docs/screenshots/live.png" alt="Live tail" /><br /><sub><b>Live tail</b> — real SSE stream, pausable, bounded buffer</sub></td>
 </tr>
 <tr>
@@ -252,7 +256,7 @@ make bench       # the performance table above
 make e2e         # Playwright (driver + screenshots)
 ```
 
-95 tests (82 API + 8 Python SDK + 5 TypeScript SDK) plus **16 browser assertions** in `make e2e`, which
+97 tests (84 API + 8 Python SDK + 5 TypeScript SDK) plus **21 browser assertions** in `make e2e`, which
 also fails on any console error or 404. CI runs ruff, migrations and the API suite against a
 `pgvector/pg18` service, plus a web typecheck and build.
 
@@ -261,9 +265,9 @@ also fails on any console error or 404. CI runs ruff, migrations and the API sui
 Production-grade: ingest correctness and idempotency, the cost engine, the data model and its
 indexes, auth and scoping, the benchmarked query paths, the SDK's fail-open behaviour.
 
-Not finished: UI for datasets / experiment-compare / prompt versions / alert channels (their APIs are
-complete), Parquet export, and horizontal scale beyond one Postgres instance — the path to ClickHouse
-is documented in the ADRs rather than pretended away.
+Not finished: Parquet export of cold partitions, semantic search over payloads (pgvector schema is in
+place, embeddings are not wired to a provider yet), and horizontal scale beyond one Postgres instance —
+the path to ClickHouse is documented in the ADRs rather than pretended away.
 
 ## Documentation
 

@@ -456,6 +456,58 @@ def test_webhook_signature(client, account, monkeypatch):
     assert sign(b'{"a":1}', "s") == sign(b'{"a":1}', "s")
 
 
+def test_dataset_run_produces_a_scored_experiment(client, account):
+    """The run endpoint actually calls a provider — exercises the async path."""
+    dataset = client.post("/v1/datasets", headers=account["headers"], json={"name": "regression"}).json()
+    for text in ("my refund is late", "the invoice is wrong"):
+        created = client.post(
+            f"/v1/datasets/{dataset['id']}/items",
+            headers=account["headers"],
+            json={"input": {"text": text}, "expected": "refund"},
+        )
+        assert created.status_code == 201
+
+    run = client.post(
+        f"/v1/datasets/{dataset['id']}/run",
+        headers=account["headers"],
+        json={"limit": 5},
+    )
+    assert run.status_code == 201, run.text
+    body = run.json()
+    assert body["summary"]["items"] == 2
+    assert 0.0 <= body["summary"]["mean_score"] <= 1.0
+
+    experiments = client.get("/v1/experiments", headers=account["headers"]).json()["items"]
+    assert experiments, "the experiment must be listed"
+    assert experiments[0]["summary"].get("provider")
+
+
+def test_experiment_compare_reports_a_verdict(client, account):
+    dataset = client.post("/v1/datasets", headers=account["headers"], json={"name": "compare"}).json()
+    client.post(
+        f"/v1/datasets/{dataset['id']}/items",
+        headers=account["headers"],
+        json={"input": {"text": "refund please"}, "expected": "refund"},
+    )
+    first = client.post(f"/v1/datasets/{dataset['id']}/run", headers=account["headers"], json={"limit": 5}).json()
+    second = client.post(
+        f"/v1/datasets/{dataset['id']}/run",
+        headers=account["headers"],
+        json={"limit": 5, "model": "gpt-4o-mini"},
+    ).json()
+
+    compare = client.get(
+        "/v1/experiments/compare",
+        headers=account["headers"],
+        params={"a": first["experiment_id"], "b": second["experiment_id"]},
+    )
+    assert compare.status_code == 200, compare.text
+    body = compare.json()
+    assert body["paired_items"] >= 1
+    assert body["verdict"] in ("distinguishable", "not distinguishable from noise")
+    assert "ci_low" in body["stats"]
+
+
 # --- prompts ---------------------------------------------------------------
 def test_prompt_versioning_rendering_and_ab(client, account):
     prompt = client.post("/v1/prompts", headers=account["headers"], json={"name": "reply"}).json()

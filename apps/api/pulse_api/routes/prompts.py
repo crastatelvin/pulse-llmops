@@ -89,6 +89,27 @@ async def create_prompt(body: PromptIn, ctx: Ctx = Depends(get_ctx)) -> dict:
     return row or {}
 
 
+@router.get("/prompt-versions")
+async def list_prompt_versions(ctx: Ctx = Depends(get_ctx)) -> dict:
+    """Every prompt version in the project, for pickers that do not know the prompt.
+
+    Datasets and experiment runs need to choose a version without first choosing
+    a prompt, so this returns a flat, labelled list.
+    """
+    ctx.principal.require("read")
+    rows = await ctx.db.fetch(
+        """SELECT v.id::text, v.version, v.commit_message, v.created_at,
+                  p.id::text AS prompt_id, p.name AS prompt_name,
+                  (SELECT l.label FROM prompt_labels l
+                    WHERE l.prompt_id = p.id AND l.version_id = v.id LIMIT 1) AS label
+           FROM prompt_versions v
+           JOIN prompts p ON p.id = v.prompt_id
+           WHERE p.project_id = %s::uuid
+           ORDER BY p.name, v.version DESC""",
+        (ctx.project_id,),
+    )
+    return {"items": rows}
+
 @router.get("/prompts/{prompt_id}")
 async def get_prompt(prompt_id: str, ctx: Ctx = Depends(get_ctx)) -> dict:
     ctx.principal.require("read")

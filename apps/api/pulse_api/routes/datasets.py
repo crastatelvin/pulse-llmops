@@ -133,7 +133,7 @@ async def run_experiment(dataset_id: str, body: RunIn, ctx: Ctx = Depends(get_ct
     if not items:
         raise not_found("Dataset items")
 
-    provider = get_provider(ctx.settings)
+    provider = await get_provider(ctx.settings)
     model = body.model or ctx.settings.default_model
     messages_template: list[dict[str, Any]] | None = None
     if body.prompt_version_id:

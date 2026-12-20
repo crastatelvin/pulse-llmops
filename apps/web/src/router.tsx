@@ -9,6 +9,8 @@ import { EvaluationsPage } from "./features/Evaluations";
 import { AlertsPage } from "./features/Alerts";
 import { SettingsPage } from "./features/Settings";
 import { ProvidersPage } from "./features/Providers";
+import { PromptsPage } from "./features/Prompts";
+import { DatasetsPage } from "./features/Datasets";
 import { LoginPage } from "./features/Login";
 import { isAuthenticated } from "./lib/session";
 
@@ -82,6 +84,18 @@ const alertsRoute = createRoute({
   component: AlertsPage,
 });
 
+const promptsRoute = createRoute({
+  getParentRoute: () => shellRoute,
+  path: "/prompts",
+  component: PromptsPage,
+});
+
+const datasetsRoute = createRoute({
+  getParentRoute: () => shellRoute,
+  path: "/datasets",
+  component: DatasetsPage,
+});
+
 const providersRoute = createRoute({
   getParentRoute: () => shellRoute,
   path: "/providers",
@@ -104,6 +118,8 @@ const routeTree = rootRoute.addChildren([
     playgroundRoute,
     evaluationsRoute,
     alertsRoute,
+    promptsRoute,
+    datasetsRoute,
     providersRoute,
     settingsRoute,
   ]),

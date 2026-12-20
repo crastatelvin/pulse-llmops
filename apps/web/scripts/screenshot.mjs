@@ -79,6 +79,49 @@ async function main() {
       bearer,
     );
     await api("/v1/alerts/evaluate", {}, bearer);
+
+    // A prompt with two versions and a production label, so the screen is real.
+    const prompt = await api("/v1/prompts", { name: "support-reply", description: "First-line support replies" }, bearer);
+    if (prompt?.id) {
+      const v1 = await api(
+        `/v1/prompts/${prompt.id}/versions`,
+        {
+          messages: [
+            { role: "system", content: "You are a support agent for {{product}}." },
+            { role: "user", content: "{{input}}" },
+          ],
+          commit_message: "initial",
+        },
+        bearer,
+      );
+      const v2 = await api(
+        `/v1/prompts/${prompt.id}/versions`,
+        {
+          messages: [
+            { role: "system", content: "You are a support agent for {{product}}. Be specific and never invent policy." },
+            { role: "user", content: "{{input}}" },
+          ],
+          commit_message: "tighten system prompt after a hallucination report",
+        },
+        bearer,
+      );
+      if (v1?.id) await api(`/v1/prompts/${prompt.id}/labels`, { label: "staging", version_id: v1.id }, bearer);
+      if (v2?.id) await api(`/v1/prompts/${prompt.id}/labels`, { label: "production", version_id: v2.id }, bearer);
+    }
+
+    // A dataset with items and one finished experiment.
+    const dataset = await api("/v1/datasets", { name: "support-refunds", description: "Refund and billing replies" }, bearer);
+    if (dataset?.id) {
+      for (const [input, expected] of [
+        ["My invoice does not match the receipt", "invoice"],
+        ["Where is my refund?", "refund"],
+        ["The webhook keeps retrying a 500", "retry"],
+      ]) {
+        await api(`/v1/datasets/${dataset.id}/items`, { input: { text: input }, expected }, bearer);
+      }
+      await api(`/v1/datasets/${dataset.id}/run`, { limit: 3 }, bearer);
+      await api(`/v1/datasets/${dataset.id}/run`, { limit: 3, model: "gpt-4o-mini" }, bearer);
+    }
     console.log("seeded as", email);
   } else {
     console.warn("could not create a session; screenshots will show the sign-in page");
@@ -123,6 +166,8 @@ async function main() {
   });
   await capture("evaluations", "/evaluations");
   await capture("alerts", "/alerts");
+  await capture("prompts", "/prompts");
+  await capture("datasets", "/datasets");
   await capture("providers", "/providers");
   await capture("settings", "/settings");
 

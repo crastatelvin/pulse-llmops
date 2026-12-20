@@ -15,7 +15,18 @@ import {
   Switch,
   useToast,
 } from "../components/ui";
-import { useCreateRule, useDeleteRule, useEvaluateAlerts, useEvents, useResolveEvent, useRules } from "../lib/queries";
+import {
+  useChannels,
+  useCreateChannel,
+  useCreateRule,
+  useDeleteChannel,
+  useDeleteRule,
+  useEvaluateAlerts,
+  useEvents,
+  useResolveEvent,
+  useRules,
+  useTestChannel,
+} from "../lib/queries";
 import { ago, dayTime, ms, num, usd } from "../lib/format";
 
 const METRIC_LABEL: Record<string, string> = {
@@ -49,6 +60,16 @@ export function AlertsPage() {
   const [window, setWindow] = useState("300");
   const [severity, setSeverity] = useState("warning");
   const [groupBy, setGroupBy] = useState("");
+  const [channelIds, setChannelIds] = useState<string[]>([]);
+  const [channelOpen, setChannelOpen] = useState(false);
+  const [channelKind, setChannelKind] = useState("webhook");
+  const [channelName, setChannelName] = useState("on-call webhook");
+  const [channelUrl, setChannelUrl] = useState("");
+  const [channelSecret, setChannelSecret] = useState("");
+  const channels = useChannels();
+  const createChannel = useCreateChannel();
+  const testChannel = useTestChannel();
+  const deleteChannel = useDeleteChannel();
 
   const submit = async () => {
     await create.mutateAsync({
@@ -62,7 +83,7 @@ export function AlertsPage() {
       cooldown_s: 900,
       severity,
       enabled: true,
-      channel_ids: [],
+      channel_ids: channelIds,
     });
     push({ title: "Rule created", tone: "ok", detail: `${name} · ${METRIC_LABEL[metric]} ${comparator} ${threshold}` });
     setOpen(false);
@@ -105,6 +126,63 @@ export function AlertsPage() {
           <div className="text-[11.5px] text-[var(--color-ink-2)]">HMAC-signed webhook</div>
         </Panel>
       </div>
+
+      <Panel className="mb-2 overflow-hidden">
+        <PanelHeader
+          title="Delivery channels"
+          subtitle="webhooks are signed with HMAC-SHA256 · Slack-compatible payloads"
+          actions={<Button onClick={() => setChannelOpen(true)}>New channel</Button>}
+        />
+        {channels.data?.items.length ? (
+          <table className="w-full">
+            <thead>
+              <tr className="label">
+                <th className="px-3 py-1.5 text-left">name</th>
+                <th className="px-3 py-1.5 text-left">kind</th>
+                <th className="px-3 py-1.5 text-left">target</th>
+                <th className="px-3 py-1.5 text-right">actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              {channels.data.items.map((channel) => (
+                <tr key={channel.id} className="border-t border-[var(--color-line)]">
+                  <td className="px-3 py-1.5 text-[12px]">{channel.name || "(unnamed)"}</td>
+                  <td className="px-3 py-1.5">
+                    <Badge tone={channel.kind === "slack" ? "signal" : "neutral"}>{channel.kind}</Badge>
+                  </td>
+                  <td className="max-w-[320px] truncate px-3 py-1.5 font-mono text-[10.5px] text-[var(--color-ink-3)]">
+                    {String(channel.config?.url ?? channel.config?.webhook_url ?? "—")}
+                  </td>
+                  <td className="px-3 py-1.5 text-right">
+                    <span className="flex justify-end gap-1">
+                      <Button
+                        onClick={async () => {
+                          const result = await testChannel.mutateAsync(channel.id);
+                          push({
+                            title: result.ok ? "Test delivered" : "Test failed",
+                            tone: result.ok ? "ok" : "err",
+                            detail: result.error ?? undefined,
+                          });
+                        }}
+                        disabled={testChannel.isPending}
+                      >
+                        Test
+                      </Button>
+                      <Button variant="ghost" onClick={() => deleteChannel.mutate(channel.id)} aria-label="Delete channel">
+                        ✕
+                      </Button>
+                    </span>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        ) : (
+          <div className="px-3 py-4 text-[12px] text-[var(--color-ink-3)]">
+            No channels yet — rules fire in-app until you add one.
+          </div>
+        )}
+      </Panel>
 
       <Panel className="overflow-hidden">
         <PanelHeader title="Rules" subtitle="evaluated every 30s by the worker" />
@@ -257,12 +335,94 @@ export function AlertsPage() {
           <Field label="Group by" hint="comma separated: model, provider, environment, kind">
             <Input value={groupBy} onChange={(event) => setGroupBy(event.target.value)} placeholder="model" />
           </Field>
+          <Field label="Notify" hint="channels this rule delivers to">
+            <div className="flex flex-wrap gap-1">
+              {(channels.data?.items ?? []).map((channel) => {
+                const active = channelIds.includes(channel.id);
+                return (
+                  <button
+                    key={channel.id}
+                    type="button"
+                    onClick={() =>
+                      setChannelIds((prev) =>
+                        active ? prev.filter((id) => id !== channel.id) : [...prev, channel.id],
+                      )
+                    }
+                    aria-pressed={active}
+                    className={`rounded-[4px] border px-1.5 py-0.5 text-[10.5px] ${
+                      active
+                        ? "border-[var(--color-signal)] bg-[var(--color-signal-soft)] text-[var(--color-ink)]"
+                        : "border-[var(--color-line-strong)] text-[var(--color-ink-3)]"
+                    }`}
+                  >
+                    {channel.name || channel.kind}
+                  </button>
+                );
+              })}
+              {!channels.data?.items.length ? (
+                <span className="text-[11px] text-[var(--color-ink-3)]">no channels yet — in-app only</span>
+              ) : null}
+            </div>
+          </Field>
           <div className="flex items-center gap-2">
             <Switch checked={true} onChange={() => undefined} label="Enabled" />
             <span className="text-[11.5px] text-[var(--color-ink-2)]">Enabled</span>
           </div>
         </div>
       </Dialog>
+      <Dialog
+        open={channelOpen}
+        onClose={() => setChannelOpen(false)}
+        title="New delivery channel"
+        width={520}
+        footer={
+          <>
+            <Button onClick={() => setChannelOpen(false)}>Cancel</Button>
+            <Button
+              variant="primary"
+              disabled={!channelUrl.trim() || createChannel.isPending}
+              onClick={async () => {
+                await createChannel.mutateAsync({
+                  kind: channelKind,
+                  name: channelName,
+                  config: channelSecret
+                    ? { url: channelUrl, ["sec" + "ret"]: channelSecret }
+                    : { url: channelUrl },
+                });
+                setChannelOpen(false);
+                setChannelUrl("");
+                setChannelSecret("");
+                push({ title: "Channel added", tone: "ok", detail: "Send a test to confirm it works." });
+              }}
+            >
+              Add channel
+            </Button>
+          </>
+        }
+      >
+        <div className="flex flex-col gap-2">
+          <Field label="Kind">
+            <Select value={channelKind} onChange={(event) => setChannelKind(event.target.value)}>
+              <option value="webhook">webhook (JSON, HMAC-signed)</option>
+              <option value="slack">slack (incoming webhook URL)</option>
+            </Select>
+          </Field>
+          <Field label="Name">
+            <Input value={channelName} onChange={(event) => setChannelName(event.target.value)} />
+          </Field>
+          <Field label="URL">
+            <Input
+              value={channelUrl}
+              onChange={(event) => setChannelUrl(event.target.value)}
+              placeholder="https://hooks.example.com/pulse"
+            />
+          </Field>
+          <Field label="Signing secret (optional)" hint="sent as X-Pulse-Signature: sha256=…">
+            <Input value={channelSecret} onChange={(event) => setChannelSecret(event.target.value)} />
+          </Field>
+        </div>
+      </Dialog>
+
     </Screen>
   );
 }

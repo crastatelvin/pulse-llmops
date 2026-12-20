@@ -50,8 +50,8 @@ async function main() {
   await page.goto(`${BASE}/login`, { waitUntil: "networkidle" });
   check("sign-in renders", await page.locator("form").isVisible());
   check(
-    "live trace preview is present",
-    await page.getByText("LIVE TRACE", { exact: false }).first().isVisible(),
+    "product preview frame is present",
+    await page.getByText("pulse.local/traces", { exact: false }).first().isVisible(),
   );
 
   await page.getByRole("button", { name: "Create account" }).click();
@@ -107,10 +107,48 @@ async function main() {
   const responseText = await page.locator("pre").first().innerText().catch(() => "");
   check("playground streams a response", responseText.length > 10, `${responseText.length} chars`);
 
+  // ----------------------------------------------------------------- prompts
+  await page.goto(`${BASE}/prompts`, { waitUntil: "networkidle" });
+  await page.waitForTimeout(900);
+  await page.getByRole("button", { name: "New prompt" }).click();
+  await page.getByPlaceholder("support-reply").fill("e2e-prompt");
+  await page.getByRole("button", { name: "Create", exact: true }).click();
+  await page.waitForTimeout(1200);
+  const editorVisible = await page.getByRole("button", { name: "Save version" }).isVisible().catch(() => false);
+  check("prompt created and version editor opens", editorVisible);
+  if (editorVisible) {
+    await page.getByRole("button", { name: "Save version" }).click();
+    await page.waitForTimeout(1200);
+    const versions = await page.getByText(/^v\d+$/).count();
+    check("prompt version saved", versions > 0, `${versions} versions listed`);
+  }
+
+  // ---------------------------------------------------------------- datasets
+  await page.goto(`${BASE}/datasets`, { waitUntil: "networkidle" });
+  await page.waitForTimeout(900);
+  await page.getByRole("button", { name: "New dataset" }).click();
+  await page.getByPlaceholder("support-refunds").fill("e2e-dataset");
+  await page.getByRole("button", { name: "Create", exact: true }).click();
+  await page.waitForTimeout(1000);
+  const addItem = await page.getByRole("button", { name: "Add item" }).first().isVisible().catch(() => false);
+  check("dataset created", addItem);
+  if (addItem) {
+    await page.getByRole("button", { name: "Add item" }).first().click();
+    await page.waitForTimeout(400);
+    await page.getByRole("button", { name: "Add item" }).last().click();
+    await page.waitForTimeout(1200);
+    const rows = await page.locator("table tbody tr").count();
+    check("dataset item added", rows > 0, `${rows} rows`);
+  }
+
   // ----------------------------------------------------------------- alerts
   await page.goto(`${BASE}/alerts`, { waitUntil: "networkidle" });
   await page.waitForTimeout(900);
   check("alerts screen loads", await page.getByText("Rules", { exact: false }).first().isVisible());
+  check(
+    "delivery channels panel present",
+    await page.getByText("Delivery channels", { exact: false }).first().isVisible(),
+  );
 
   // ----------------------------------------------------------- keyboard nav
   await page.goto(`${BASE}/`, { waitUntil: "networkidle" });
