@@ -24,6 +24,7 @@ class Database:
     def __init__(self, settings: Settings) -> None:
         self._settings = settings
         self._pool: AsyncConnectionPool | None = None
+        self._read_pool: AsyncConnectionPool | None = None
 
     # -- lifecycle ----------------------------------------------------------
     async def open(self) -> None:
@@ -39,12 +40,56 @@ class Database:
             name="pulse",
         )
         await self._pool.open(wait=True, timeout=15)
+        # Analytics can be served by a replica: dashboards are read-heavy and must
+        # never compete with ingest for the primary's IOPS.
+        if self._settings.database_read_url and self._settings.database_read_url != self._settings.database_url:
+            self._read_pool = AsyncConnectionPool(
+                conninfo=self._settings.database_read_url,
+                min_size=1,
+                max_size=max(2, self._settings.db_pool_max // 2),
+                kwargs={"row_factory": dict_row, "autocommit": True, "options": opts},
+                open=False,
+                name="pulse-read",
+            )
+            await self._read_pool.open(wait=True, timeout=15)
+            log.info("read replica pool ready")
         log.info("database pool ready (min=%s max=%s)", self._settings.db_pool_min, self._settings.db_pool_max)
 
     async def close(self) -> None:
+        if self._read_pool is not None:
+            await self._read_pool.close()
+            self._read_pool = None
         if self._pool is not None:
             await self._pool.close()
             self._pool = None
+
+    @property
+    def read_pool(self) -> AsyncConnectionPool:
+        """Replica when configured, primary otherwise."""
+        return self._read_pool or self.pool
+
+    @property
+    def has_replica(self) -> bool:
+        return self._read_pool is not None
+
+    async def read_fetch(self, sql: str, params: Sequence[Any] | dict[str, Any] | None = None) -> list[dict]:
+        async with self.read_pool.connection() as conn:
+            async with conn.cursor() as cur:
+                await cur.execute(sql, params)
+                return await cur.fetchall() or []
+
+    async def read_fetchone(self, sql: str, params: Sequence[Any] | dict[str, Any] | None = None) -> dict | None:
+        async with self.read_pool.connection() as conn:
+            async with conn.cursor() as cur:
+                await cur.execute(sql, params)
+                return await cur.fetchone()
+
+    async def read_fetchval(self, sql: str, params: Sequence[Any] | dict[str, Any] | None = None) -> Any:
+        async with self.read_pool.connection() as conn:
+            async with conn.cursor() as cur:
+                await cur.execute(sql, params)
+                row = await cur.fetchone()
+                return next(iter(row.values())) if row else None
 
     @property
     def pool(self) -> AsyncConnectionPool:

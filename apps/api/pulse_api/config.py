@@ -30,6 +30,7 @@ class Settings(BaseSettings):
 
     # --- storage -----------------------------------------------------------
     database_url: str = "postgresql://devi@127.0.0.1:55432/pulse_dev"
+    database_read_url: str = ""
     db_pool_min: int = 2
     db_pool_max: int = 10
     db_statement_timeout_ms: int = 15_000
@@ -114,6 +115,9 @@ class Settings(BaseSettings):
 
     # --- retention ---------------------------------------------------------
     retention_days_default: int = 30
+    # Dashboards read pre-aggregated minutes for ranges longer than this.
+    rollup_threshold_hours: int = 24
+    rollup_refresh_minutes: int = 180
     export_dir: str = "./exports"
     export_enabled: bool = True
     drop_after_export: bool = True

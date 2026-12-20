@@ -73,6 +73,17 @@ class Worker:
                 log.warning("scheduled evaluation failed for %s", project_id, exc_info=True)
         return total
 
+    async def refresh_rollups(self) -> int:
+        """Keep the trailing minute rollups current so long-range dashboards stay fast."""
+        from .rollups import refresh_recent
+
+        try:
+            result = await refresh_recent(self.db, self.settings)
+            return result.rows
+        except Exception:
+            log.warning("rollup refresh failed", exc_info=True)
+            return 0
+
     async def embed_backfill(self) -> int:
         """Index recent spans so semantic search stays useful as data arrives."""
         if not self.settings.embedding_backfill_enabled:
@@ -120,6 +131,7 @@ class Worker:
                 fired = await self.evaluate_alerts()
                 scored = await self.run_evaluators()
                 indexed = await self.embed_backfill()
+                rolled = await self.refresh_rollups()
                 now = asyncio.get_running_loop().time()
                 if now - last_partition > 3600:
                     await self.ensure_partitions()
@@ -127,13 +139,14 @@ class Worker:
                 if now - last_retention > 6 * 3600:
                     await self.apply_retention()
                     last_retention = now
-                if fired or scored or indexed:
+                if fired or scored or indexed or rolled:
                     log.info(
-                        "tick %s: %s alert transitions, %s scores, %s spans indexed",
+                        "tick %s: %s alert transitions, %s scores, %s spans indexed, %s rollup rows",
                         self.ticks,
                         fired,
                         scored,
                         indexed,
+                        rolled,
                     )
             except Exception as exc:
                 self.last_error = str(exc)[:300]

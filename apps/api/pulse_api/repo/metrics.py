@@ -63,7 +63,35 @@ class MetricWindow:
         return " AND ".join(clauses), params
 
 
-async def summary(db: Database, project_id: str, window: MetricWindow) -> dict[str, Any]:
+def should_use_rollups(window: "MetricWindow", threshold_hours: int = 24) -> bool:
+    """Long ranges read pre-aggregated minutes instead of scanning spans."""
+    span_hours = (window.end - window.start).total_seconds() / 3600
+    return span_hours > threshold_hours
+
+
+async def summary(db: Database, project_id: str, window: MetricWindow, use_rollups: bool = False) -> dict[str, Any]:
+    if use_rollups:
+        from ..rollups import summary_from_rollups
+
+        rolled = await summary_from_rollups(db, project_id, window.start, window.end)
+        rolled["trace_count"] = int(
+            await db.read_fetchval(
+                "SELECT count(*) FROM traces WHERE project_id = %s::uuid AND started_at >= %s AND started_at < %s",
+                (project_id, window.start, window.end),
+            )
+            or 0
+        )
+        rolled["session_count"] = int(
+            await db.read_fetchval(
+                "SELECT count(*) FROM sessions WHERE project_id = %s::uuid AND started_at >= %s AND started_at < %s",
+                (project_id, window.start, window.end),
+            )
+            or 0
+        )
+        rolled["errors"] = await recent_errors(db, project_id, limit=5)
+        rolled["window"] = {"from": window.start.isoformat(), "to": window.end.isoformat()}
+        return rolled
+
     where, params = window.where("s")
     sql = f"""
         SELECT count(*)                                                        AS span_count,
@@ -116,8 +144,14 @@ async def timeseries(
     window: MetricWindow,
     interval: str = "hour",
     step_s: int = 3600,
+    use_rollups: bool = False,
 ) -> list[dict[str, Any]]:
-    rows = await db.fetch(
+    if use_rollups:
+        from ..rollups import timeseries_from_rollups
+
+        return await timeseries_from_rollups(db, project_id, window.start, window.end, interval, step_s)
+
+    rows = await db.read_fetch(
         """
         WITH buckets AS (
             SELECT generate_series(
@@ -178,10 +212,21 @@ BREAKDOWN_FIELDS = {
 
 
 async def breakdown(
-    db: Database, project_id: str, window: MetricWindow, by: str = "model", limit: int = 25
+    db: Database,
+    project_id: str,
+    window: MetricWindow,
+    by: str = "model",
+    limit: int = 25,
+    use_rollups: bool = False,
 ) -> list[dict[str, Any]]:
+    if use_rollups:
+        from ..rollups import breakdown_from_rollups
+
+        rolled = await breakdown_from_rollups(db, project_id, window.start, window.end, by, limit)
+        if rolled:
+            return rolled
     expr = BREAKDOWN_FIELDS.get(by, BREAKDOWN_FIELDS["model"])
-    return await db.fetch(
+    return await db.read_fetch(
         f"""
         SELECT {expr} AS key,
                count(*)                                   AS span_count,
@@ -212,7 +257,7 @@ async def cost_pareto(db: Database, project_id: str, window: MetricWindow) -> di
 
 
 async def recent_errors(db: Database, project_id: str, limit: int = 10) -> list[dict[str, Any]]:
-    return await db.fetch(
+    return await db.read_fetch(
         """SELECT span_id, trace_id::text AS trace_id, name, model, error_type, error_message,
                   start_time
            FROM spans s

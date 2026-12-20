@@ -38,7 +38,8 @@ async def summary(
 ) -> dict:
     ctx.principal.require("read")
     window = _window(request, ctx, hours)
-    data = await metrics_repo.summary(ctx.db, ctx.project_id, window)
+    use_rollups = metrics_repo.should_use_rollups(window, ctx.settings.rollup_threshold_hours)
+    data = await metrics_repo.summary(ctx.db, ctx.project_id, window, use_rollups=use_rollups)
     data["errors"] = await metrics_repo.recent_errors(ctx.db, ctx.project_id, limit=5)
     data["window"] = {"from": window.start.isoformat(), "to": window.end.isoformat()}
     return data
@@ -54,8 +55,17 @@ async def timeseries(
     ctx.principal.require("read")
     window = _window(request, ctx, hours)
     unit, step_s = choose_interval(window.start, window.end, interval)
-    rows = await metrics_repo.timeseries(ctx.db, ctx.project_id, window, unit, step_s)
-    return {"interval": unit, "step_seconds": step_s, "points": rows}
+    use_rollups = metrics_repo.should_use_rollups(window, ctx.settings.rollup_threshold_hours)
+    rows = await metrics_repo.timeseries(
+        ctx.db, ctx.project_id, window, unit, step_s, use_rollups=use_rollups
+    )
+    return {
+        "interval": unit,
+        "step_seconds": step_s,
+        "points": rows,
+        "source": "rollups" if use_rollups else "spans",
+        "approximate_percentiles": use_rollups,
+    }
 
 
 @router.get("/breakdown")
@@ -70,7 +80,11 @@ async def breakdown(
     if by not in BREAKDOWN_KEYS:
         by = "model"
     window = _window(request, ctx, hours)
-    return {"by": by, "items": await metrics_repo.breakdown(ctx.db, ctx.project_id, window, by, limit)}
+    use_rollups = metrics_repo.should_use_rollups(window, ctx.settings.rollup_threshold_hours)
+    items = await metrics_repo.breakdown(
+        ctx.db, ctx.project_id, window, by, limit, use_rollups=use_rollups
+    )
+    return {"by": by, "items": items, "approximate_percentiles": use_rollups}
 
 
 @router.get("/cost-pareto")
@@ -97,3 +111,14 @@ async def prices(ctx: Ctx = Depends(get_ctx)) -> dict:
     """The price table the cost engine actually uses — shown in the UI."""
     ctx.principal.require("read")
     return {"per_million_tokens": price_table()}
+
+@router.post("/rollups/refresh")
+async def refresh_rollups(
+    ctx: Ctx = Depends(get_ctx), minutes: int = Query(180, ge=1, le=60 * 24 * 14)
+) -> dict:
+    """Recompute the trailing minute rollups now (the worker also does this)."""
+    ctx.principal.require("write")
+    from ..rollups import refresh_recent
+
+    result = await refresh_recent(ctx.db, ctx.settings, minutes)
+    return {**result.as_dict(), "threshold_hours": ctx.settings.rollup_threshold_hours}

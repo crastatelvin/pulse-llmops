@@ -8,7 +8,7 @@
 OTLP-native ingest · server-side cost · sampled evaluations · deduplicated alerting
 
 [![CI](https://github.com/crastatelvin/pulse-llmops/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/crastatelvin/pulse-llmops/actions/workflows/ci.yml)
-[![tests](https://img.shields.io/badge/tests-118%20passing%20%2B%2022%20e2e-34d399?style=for-the-badge)](apps/api/tests)
+[![tests](https://img.shields.io/badge/tests-124%20passing%20%2B%2022%20e2e-34d399?style=for-the-badge)](apps/api/tests)
 [![license](https://img.shields.io/badge/license-MIT-3b82f6?style=for-the-badge)](LICENSE)
 
 [![Python](https://img.shields.io/badge/Python-3.12+-3776AB?style=for-the-badge&logo=python&logoColor=white)](apps/api)
@@ -257,6 +257,25 @@ index keeps up as data arrives.
 verify capture → backfill → pgvector → kNN → UI without a download. It is labelled as a stand-in,
 because retrieval *quality* needs a real model.
 
+## Scale — rollups, not a second database
+
+Dashboards read pre-aggregated minutes for ranges longer than a day, and the response says which path
+answered it. On 972 k spans, a 7-day window:
+
+| query | raw spans | rollups | |
+|---|---|---|---|
+| `summary` | 1,168 ms | **261 ms** | 4.5x |
+| `timeseries` (hourly) | 1,602 ms | **259 ms** | 6.2x |
+| `breakdown` by model | 1,060 ms | **67 ms** | 15.8x |
+
+Over HTTP a 7-day summary is **268 ms p50** — the same latency as the raw 24-hour query with 8.4x the
+data. Percentiles come from weighted minute percentiles, so responses carry
+`approximate_percentiles: true` and the exact path stays available under the threshold.
+
+`PULSE_DATABASE_READ_URL` routes those reads to a replica when one exists; without it the read pool is
+the primary. [`docs/SCALING.md`](docs/SCALING.md) states the exact conditions where this stops being
+enough and the step-by-step ClickHouse migration — and why doing it now would be premature.
+
 ## Retention — export, verify, then drop
 
 Daily partitions older than a project's `retention_days` are written to Parquet, **read back and
@@ -301,7 +320,7 @@ make bench       # the performance table above
 make e2e         # Playwright (driver + screenshots)
 ```
 
-118 tests (105 API + 8 Python SDK + 5 TypeScript SDK) plus **22 browser assertions** in `make e2e`, which
+124 tests (111 API + 8 Python SDK + 5 TypeScript SDK) plus **22 browser assertions** in `make e2e`, which
 also fails on any console error or 404. CI runs ruff, migrations and the API suite against a
 `pgvector/pg18` service, plus a web typecheck and build.
 
@@ -310,12 +329,13 @@ also fails on any console error or 404. CI runs ruff, migrations and the API sui
 Production-grade: ingest correctness and idempotency, the cost engine, the data model and its
 indexes, auth and scoping, the benchmarked query paths, the SDK's fail-open behaviour.
 
-Not finished: horizontal scale beyond one Postgres instance — the path to ClickHouse is documented in
-the ADRs rather than pretended away.
+Not finished: multi-region deployment. ClickHouse remains unimplemented by design — the triggers and the
+migration path are written down in [`docs/SCALING.md`](docs/SCALING.md) rather than pretended away.
 
 ## Documentation
 
 [`docs/PLAN.md`](docs/PLAN.md) — architecture and decisions · [`docs/TRACKER.md`](docs/TRACKER.md) — verified state
+[`docs/SCALING.md`](docs/SCALING.md) — what was measured, and when to move to ClickHouse
 [`docs/adr/`](docs/adr/README.md) — 11 decision records with the alternatives that were rejected
 
 ## License

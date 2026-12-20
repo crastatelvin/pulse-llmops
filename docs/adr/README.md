@@ -17,7 +17,20 @@ architecture theatre, and this machine has no Docker to run them in.
 **Rejected.** ClickHouse (the right answer at ~10⁸ rows, wrong answer here and unverifiable offline);
 SQLite (no concurrent writers, no partitioning, no `pgvector`, no `LISTEN/NOTIFY`).
 
-**Revisit when** a single trace store exceeds ~10M spans/month or dashboard queries exceed 400 ms at p95.
+**Update (post-benchmark).** The first version of this ADR only claimed one Postgres would hold. Two
+things now make it hold at scale, and both were measured rather than assumed:
+
+1. **Minute rollups.** Long-range dashboards read `metric_rollups_1m` instead of `spans`: on 972 k spans
+   a 7-day summary went from 1,168 ms to 261 ms, and `breakdown` from 1,060 ms to 67 ms. Counts stay
+   exact; percentiles become a weighted approximation and every response using them says
+   `approximate_percentiles: true`.
+2. **Read/write separation.** `PULSE_DATABASE_READ_URL` sends analytics to a replica so dashboards never
+   compete with ingest for IOPS. With no replica the read pool is the primary.
+
+**Revisit when** any of these becomes true: more than ~10^8 retained spans, sustained more than ~10^4
+spans/s, or analytical queries that cannot be pre-aggregated (arbitrary high-cardinality group-bys). The
+migration path — dual write, shadow read, cut over reads then writes, retire partitions after
+verification — is in [`../SCALING.md`](../SCALING.md).
 
 ---
 
