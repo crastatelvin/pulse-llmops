@@ -6,12 +6,12 @@ exactly what an OTel Collector or SDK exports — no bespoke schema.
 
 from __future__ import annotations
 
+import logging
 from typing import Any
 
-import logging
+from .mapper import RawSpan
 
 log = logging.getLogger("pulse.otlp")
-from .mapper import RawSpan
 
 try:  # pragma: no cover - import guard for minimal installs
     from opentelemetry.proto.collector.trace.v1.trace_service_pb2 import (

@@ -13,9 +13,9 @@ from typing import Any
 from pydantic import BaseModel, Field
 
 from ..cost.prices import compute_cost, estimate_tokens
-from ..records import SpanRecord
 from ..ingest.redact import redact_payload
 from ..otlp.mapper import to_uuid
+from ..records import SpanRecord
 
 KINDS = {"llm", "tool", "retrieval", "agent", "plan", "event", "embedding", "other"}
 

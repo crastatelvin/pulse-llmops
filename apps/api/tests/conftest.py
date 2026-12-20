@@ -53,7 +53,7 @@ def database() -> None:
             cur.execute(f'CREATE DATABASE "{TEST_DB}"')
     import sys
 
-    subprocess.run(
+    subprocess.run(  # noqa: S603 - fixed argv, sys.executable, repo path
         [sys.executable, str(ROOT / "db" / "migrate.py"), "--url", TEST_URL],
         check=True,
         capture_output=True,
@@ -68,8 +68,8 @@ def database() -> None:
 
 @pytest.fixture(scope="session")
 def app():
-    from pulse_api.main import create_app
     from pulse_api.config import get_settings
+    from pulse_api.main import create_app
 
     settings = get_settings()
     settings.database_url = TEST_URL

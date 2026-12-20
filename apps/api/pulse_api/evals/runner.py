@@ -93,7 +93,6 @@ async def _store_judge_span(
     )
     start = datetime.now(tz=UTC)
     in_tok = response.input_tokens
-    out_tok = response.output_tokens
     span_id = hashlib.sha256(f"{evaluator_name}:{uuid.uuid4()}".encode()).hexdigest()[:16]
     record = SpanRecord(
         project_id=project_id,

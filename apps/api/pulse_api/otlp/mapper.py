@@ -20,8 +20,8 @@ from datetime import UTC, datetime
 from typing import Any
 
 from ..cost.prices import compute_cost
-from ..records import SpanRecord
 from ..ingest.redact import redact_payload
+from ..records import SpanRecord
 
 SEMCONV_GENAI_VERSION = "0.1.0"
 PULSE_ATTR_PREFIXES = ("gen_ai.", "mcp.", "pulse.", "service.", "llm.", "tool.", "agent.")

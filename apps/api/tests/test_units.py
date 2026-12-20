@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-from tests.conftest import TEST_CRED
-
 from pulse_api.cost.prices import compute_cost, estimate_tokens, lookup, price_table
 from pulse_api.evals.checkers import CHECKERS, run_checker
 from pulse_api.evals.sampling import bucket, should_sample
@@ -16,6 +14,7 @@ from pulse_api.security import (
     verify_api_key,
     verify_password,
 )
+from tests.conftest import TEST_CRED
 
 
 # --- cost ------------------------------------------------------------------

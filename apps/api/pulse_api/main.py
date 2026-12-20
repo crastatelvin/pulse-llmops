@@ -13,7 +13,7 @@ from fastapi.responses import ORJSONResponse, PlainTextResponse
 
 from . import __version__
 from .config import Settings, get_settings
-from .db import get_db, init_database
+from .db import init_database
 from .errors import install_error_handlers
 from .logging import configure_logging, new_request_id, request_id_var
 
@@ -143,7 +143,21 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     install_error_handlers(app)
 
-    from .routes import alerts, auth, datasets, evals, ingest, metrics, playground, projects, prompts, spans, stream, system, traces
+    from .routes import (
+        alerts,
+        auth,
+        datasets,
+        evals,
+        ingest,
+        metrics,
+        playground,
+        projects,
+        prompts,
+        spans,
+        stream,
+        system,
+        traces,
+    )
 
     for module in (system, auth, projects, ingest, spans, traces, metrics, evals, datasets, alerts, prompts, playground, stream):
         app.include_router(module.router)

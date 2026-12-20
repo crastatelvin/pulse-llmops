@@ -2,35 +2,71 @@ name: CI
 
 on:
   push:
+    branches: [main, rewrite-v2]
   pull_request:
 
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
-  backend:
+  api:
+    name: api (pytest on real postgres)
     runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: backend
+    services:
+      postgres:
+        image: pgvector/pgvector:pg18
+        env:
+          POSTGRES_USER: pulse
+          POSTGRES_PASSWORD: pulse
+          POSTGRES_DB: pulse_test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U pulse"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      PGPASSWORD: pulse
+      PGHOST: 127.0.0.1
+      PGPORT: "5432"
+      PGUSER: pulse
+      PULSE_DATABASE_URL: postgresql://pulse:pulse@127.0.0.1:5432/pulse_test
+      PULSE_ENV: test
+      PULSE_LOG_JSON: "false"
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: astral-sh/setup-uv@v5
         with:
-          python-version: "3.12"
-      - name: Install dependencies
-        run: pip install -r requirements.txt
-      - name: Run tests
-        run: pytest -q
+          enable-cache: true
+      - name: Install
+        run: |
+          uv venv --python 3.12 .venv
+          uv pip install --python .venv/bin/python -e "./apps/api[dev]"
+      - name: Lint
+        run: .venv/bin/ruff check apps/api/pulse_api apps/api/tests
+      - name: Migrate
+        run: .venv/bin/python db/migrate.py --url "$PULSE_DATABASE_URL"
+      - name: Test
+        working-directory: apps/api
+        run: ../../.venv/bin/python -m pytest -q
 
-  frontend:
+  web:
+    name: web (typecheck + build)
     runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: frontend
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: "20"
-      - name: Install dependencies
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: apps/web/package-lock.json
+      - name: Install
+        working-directory: apps/web
         run: npm ci
-      - name: Build frontend
-        run: npm run build
+      - name: Typecheck
+        working-directory: apps/web
+        run: npx tsc --noEmit
+      - name: Build
+        working-directory: apps/web
+        run: npx vite build

@@ -209,10 +209,11 @@ async def run_experiment(dataset_id: str, body: RunIn, ctx: Ctx = Depends(get_ct
 @router.get("/experiments")
 async def list_experiments(ctx: Ctx = Depends(get_ctx), dataset_id: str | None = None) -> dict:
     ctx.principal.require("read")
-    clause = "AND e.dataset_id = %s::uuid" if dataset_id else ""
+    # one of two fixed strings, never user input
+    clause = "AND e.dataset_id = %s::uuid" if dataset_id else ""  # noqa: S608
     params: list[Any] = [ctx.project_id] + ([dataset_id] if dataset_id else [])
     rows = await ctx.db.fetch(
-        f"""SELECT e.id::text, e.dataset_id::text, d.name AS dataset, e.model, e.status,
+        f"""SELECT e.id::text, e.dataset_id::text, d.name AS dataset, e.model, e.status,  -- noqa: S608
                    e.started_at, e.finished_at, e.summary
             FROM experiments e JOIN datasets d ON d.id = e.dataset_id
             WHERE e.project_id = %s::uuid {clause}

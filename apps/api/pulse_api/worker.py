@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import json
 import logging
 import os
 import signal
@@ -59,10 +60,7 @@ class Worker:
                 await deliver(self.db, self.settings, project_id, transitions)
                 await self.db.execute(
                     "SELECT pg_notify('pulse_events', %s)",
-                    (
-                        '{"type":"alert","project_id":"%s","count":%d}'
-                        % (project_id, len(transitions)),
-                    ),
+                    (json.dumps({"type": "alert", "project_id": project_id, "count": len(transitions)}),),
                 )
         return fired
 

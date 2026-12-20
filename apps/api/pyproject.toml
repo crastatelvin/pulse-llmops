@@ -49,3 +49,21 @@ target-version = "py312"
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B", "ASYNC", "S"]
 ignore = ["S101", "B008", "E501"]
+
+[tool.ruff.lint.per-file-ignores]
+# SQL is assembled from allow-listed identifiers only (column/metric names that
+# are validated against a fixed map); every value is still a bound parameter.
+"pulse_api/repo/*.py" = ["S608"]
+"pulse_api/alerts/evaluate.py" = ["S608"]
+# The mock provider must be reproducible, not unpredictable.
+"pulse_api/providers/mock.py" = ["S311"]
+# Development default; production requires PULSE_JWT_SECRET from the environment.
+"pulse_api/config.py" = ["S105"]
+"pulse_api/security.py" = ["S105"]        # "bearer" is a token *type*, not a credential
+"pulse_api/routes/playground.py" = ["S311"]  # demo data generator, reproducible by design
+"pulse_api/routes/evals.py" = ["S608"]    # column names from a fixed map, values bound
+"pulse_api/routes/alerts.py" = ["S608"]   # one fixed filter clause, values bound
+"pulse_api/routes/datasets.py" = ["S608", "S311"]  # fixed clause; bootstrap seed
+# The protobuf import is intentionally inside a guard so the app still starts
+# when opentelemetry-proto is absent.
+"pulse_api/otlp/protobuf.py" = ["E402"]

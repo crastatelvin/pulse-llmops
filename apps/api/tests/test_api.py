@@ -6,8 +6,6 @@ import time
 import uuid
 from datetime import UTC, datetime, timedelta
 
-import pytest
-
 from tests.conftest import TEST_CRED, cred_body
 
 
@@ -89,6 +87,7 @@ def test_wrong_password_rejected(client, account):
     response = client.post(
         "/v1/auth/login", json=cred_body(account["email"], TEST_CRED + "_not_the_credential")
     )
+    assert response.status_code == 401
 
 
 def test_api_key_scopes_are_enforced(client, account, admin_headers):
