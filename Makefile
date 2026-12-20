@@ -84,8 +84,8 @@ smoke: ## end-to-end checks against a running server
 bench: ## prove the performance claims
 	$(PY) scripts/bench.py
 
-load: ## ingest load test
-	$(PY) scripts/loadtest.py --spans $${SPANS:-5000} --concurrency $${CONCURRENCY:-8}
+load: ## ingest load test (verifies against the database, not the 202s)
+	$(PY) scripts/loadtest.py --spans $${SPANS:-20000} --concurrency $${CONCURRENCY:-16} --batch $${BATCH:-50}
 
 test-sdk: ## SDK suites (python + typescript)
 	cd packages/sdk-py && ../../.venv/bin/python -m pytest tests -q
