@@ -73,6 +73,24 @@ class Worker:
                 log.warning("scheduled evaluation failed for %s", project_id, exc_info=True)
         return total
 
+    async def embed_backfill(self) -> int:
+        """Index recent spans so semantic search stays useful as data arrives."""
+        if not self.settings.embedding_backfill_enabled:
+            return 0
+        from .search import backfill_all_projects
+
+        total = 0
+        try:
+            for project_id, outcome in await backfill_all_projects(
+                self.db, self.settings, limit_per_project=self.settings.embedding_backfill_batch
+            ):
+                total += outcome.embedded
+                if outcome.error:
+                    log.debug("embedding backfill skipped for %s: %s", project_id, outcome.error)
+        except Exception:
+            log.warning("embedding backfill failed", exc_info=True)
+        return total
+
     async def apply_retention(self) -> int:
         """Export cold partitions to Parquet, verify them, then drop them."""
         from .retention import run_retention
@@ -101,6 +119,7 @@ class Worker:
             try:
                 fired = await self.evaluate_alerts()
                 scored = await self.run_evaluators()
+                indexed = await self.embed_backfill()
                 now = asyncio.get_running_loop().time()
                 if now - last_partition > 3600:
                     await self.ensure_partitions()
@@ -108,8 +127,14 @@ class Worker:
                 if now - last_retention > 6 * 3600:
                     await self.apply_retention()
                     last_retention = now
-                if fired or scored:
-                    log.info("tick %s: %s alert transitions, %s scores", self.ticks, fired, scored)
+                if fired or scored or indexed:
+                    log.info(
+                        "tick %s: %s alert transitions, %s scores, %s spans indexed",
+                        self.ticks,
+                        fired,
+                        scored,
+                        indexed,
+                    )
             except Exception as exc:
                 self.last_error = str(exc)[:300]
                 log.exception("worker tick failed")

@@ -8,7 +8,7 @@
 OTLP-native ingest · server-side cost · sampled evaluations · deduplicated alerting
 
 [![CI](https://github.com/crastatelvin/pulse-llmops/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/crastatelvin/pulse-llmops/actions/workflows/ci.yml)
-[![tests](https://img.shields.io/badge/tests-111%20passing%20%2B%2022%20e2e-34d399?style=for-the-badge)](apps/api/tests)
+[![tests](https://img.shields.io/badge/tests-118%20passing%20%2B%2022%20e2e-34d399?style=for-the-badge)](apps/api/tests)
 [![license](https://img.shields.io/badge/license-MIT-3b82f6?style=for-the-badge)](LICENSE)
 
 [![Python](https://img.shields.io/badge/Python-3.12+-3776AB?style=for-the-badge&logo=python&logoColor=white)](apps/api)
@@ -245,8 +245,17 @@ ollama pull nomic-embed-text        # 768 dims, no credential
 curl localhost:8080/v1/embeddings/status
 ```
 
-The Explorer exposes the same thing: a **Semantic** toggle that searches when it can and states the
-reason, plus the remedies, when it cannot.
+The Explorer exposes the same thing: a **Semantic** toggle that searches when it can, shows how many
+spans are indexed and how many are missing, and states the reason (with remedies) when it cannot.
+
+**Backfill** indexes a project's history: `POST /v1/embeddings/backfill` (or the *Index missing*
+button) embeds spans that are not searchable yet — bounded, idempotent, and it skips spans whose
+capture policy left them with no content. `pulse-worker` calls the same function on its cycle, so the
+index keeps up as data arrives.
+
+`scripts/fake_ollama.py` is a 768-dim bag-of-words stand-in for Ollama's embedding endpoint: enough to
+verify capture → backfill → pgvector → kNN → UI without a download. It is labelled as a stand-in,
+because retrieval *quality* needs a real model.
 
 ## Retention — export, verify, then drop
 
@@ -292,7 +301,7 @@ make bench       # the performance table above
 make e2e         # Playwright (driver + screenshots)
 ```
 
-111 tests (98 API + 8 Python SDK + 5 TypeScript SDK) plus **22 browser assertions** in `make e2e`, which
+118 tests (105 API + 8 Python SDK + 5 TypeScript SDK) plus **22 browser assertions** in `make e2e`, which
 also fails on any console error or 404. CI runs ruff, migrations and the API suite against a
 `pgvector/pg18` service, plus a web typecheck and build.
 
@@ -301,9 +310,8 @@ also fails on any console error or 404. CI runs ruff, migrations and the API sui
 Production-grade: ingest correctness and idempotency, the cost engine, the data model and its
 indexes, auth and scoping, the benchmarked query paths, the SDK's fail-open behaviour.
 
-Not finished: horizontal scale beyond one Postgres instance (the ClickHouse path is documented in the
-ADRs rather than pretended away), and an embedding backfill job that indexes historical spans
-automatically — today you index a span explicitly or from a screen.
+Not finished: horizontal scale beyond one Postgres instance — the path to ClickHouse is documented in
+the ADRs rather than pretended away.
 
 ## Documentation
 

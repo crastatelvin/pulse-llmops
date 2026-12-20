@@ -98,6 +98,8 @@ class Settings(BaseSettings):
     embedding_provider: str = "auto"
     embedding_model: str = ""
     embedding_dim: int = 768
+    embedding_backfill_enabled: bool = True
+    embedding_backfill_batch: int = 50
 
     # Selection
     default_provider: str = "auto"

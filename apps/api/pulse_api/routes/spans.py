@@ -165,11 +165,16 @@ async def embeddings_status(ctx: Ctx = Depends(get_ctx)) -> dict:
     """Whether semantic search is usable, and what it would use."""
     ctx.principal.require("read")
     from ..providers.embeddings import probe
+    from ..search import missing_count
 
     indexed = await ctx.db.fetchval(
         "SELECT count(*) FROM span_embeddings WHERE project_id = %s::uuid", (ctx.project_id,)
     )
-    return {**(await probe(ctx.settings)), "indexed_spans": int(indexed or 0)}
+    return {
+        **(await probe(ctx.settings)),
+        "indexed_spans": int(indexed or 0),
+        "missing_spans": await missing_count(ctx.db, ctx.project_id),
+    }
 
 
 @router.post("/spans/semantic-search")
@@ -252,3 +257,21 @@ async def embed_span(span_id: str, ctx: Ctx = Depends(get_ctx)) -> dict:
         (ctx.project_id, span_id, await _embedding_label(ctx), literal),
     )
     return {"embedded": True, "dim": len(vector), "span_id": span_id}
+
+
+class BackfillIn(BaseModel):
+    limit: int = Field(default=100, ge=1, le=500)
+
+
+@router.post("/embeddings/backfill")
+async def embeddings_backfill(body: BackfillIn, ctx: Ctx = Depends(get_ctx)) -> dict:
+    """Index spans that are not searchable yet.
+
+    Bounded and idempotent: safe to call repeatedly, and the worker calls the
+    same function on its cycle.
+    """
+    ctx.principal.require("write")
+    from ..search import backfill
+
+    result = await backfill(ctx.db, ctx.settings, ctx.project_id, limit=body.limit)
+    return result.as_dict()

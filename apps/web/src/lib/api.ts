@@ -431,8 +431,23 @@ export const api = {
         similarity: number;
       }[];
     }>("/v1/spans/semantic-search", { method: "POST", body: JSON.stringify(body) }),
+  backfillSpans: (limit = 100) =>
+    request<{ candidates: number; embedded: number; skipped_empty: number; remaining: number; provider: string; error: string }>(
+      "/v1/embeddings/backfill",
+      { method: "POST", body: JSON.stringify({ limit }) },
+    ),
   embeddingsStatus: () =>
-    request<{ available: boolean; reason?: string; provider?: string; model?: string; dim?: number; indexed_spans: number; options: string[] }>(
+    request<{
+      available: boolean;
+      reason?: string;
+      provider?: string;
+      model?: string;
+      dim?: number;
+      observed_dim?: number;
+      indexed_spans: number;
+      missing_spans: number;
+      options: string[];
+    }>(
       "/v1/embeddings/status",
     ),
   facets: (hours = 24) => request<Record<string, { value: string; count: number }[]>>(`/v1/facets?hours=${hours}`),

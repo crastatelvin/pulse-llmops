@@ -38,6 +38,7 @@ interface Done {
   price_known: boolean;
   mocked: boolean;
   provider: string;
+  error?: string;
 }
 
 async function streamCompletion(
@@ -127,6 +128,9 @@ export function PlaygroundPage() {
           onStart: setMeta,
           onDone: (result) => {
             setDone(result);
+            if (result.error) {
+              setOutput(`⚠ ${result.error}`);
+            }
             push({
               title: `Recorded as a span (${result.provider})`,
               tone: result.mocked ? "info" : "ok",

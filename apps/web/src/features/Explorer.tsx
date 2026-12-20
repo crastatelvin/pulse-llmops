@@ -15,9 +15,10 @@ import {
   Skeleton,
   StatusDot,
 } from "../components/ui";
-import { useFacets, useSemanticSearch, useSpans } from "../lib/queries";
+import { useEmbeddingsStatus, useFacets, useSemanticSearch, useSpans } from "../lib/queries";
 import { useRange } from "../components/Shell";
 import { KIND_COLOR, ago, clock, ms, num, truncate, usd } from "../lib/format";
+import { api } from "../lib/api";
 import type { Span } from "../lib/api";
 
 const COLUMNS = [
@@ -40,6 +41,7 @@ export function ExplorerPage() {
   const [semanticOpen, setSemanticOpen] = useState(false);
   const [semanticQuery, setSemanticQuery] = useState("");
   const semantic = useSemanticSearch();
+  const embeddings = useEmbeddingsStatus();
   const scrollRef = useRef<HTMLDivElement>(null);
 
   const filters = useMemo(
@@ -205,6 +207,30 @@ export function ExplorerPage() {
             }
           />
           <div className="px-3 pb-3">
+            <div className="mb-2 flex flex-wrap items-center gap-2 font-mono text-[10.5px] text-[var(--color-ink-3)]">
+              {embeddings.data ? (
+                <>
+                  <Badge tone={embeddings.data.available ? "ok" : "warn"}>
+                    {embeddings.data.available
+                      ? `${embeddings.data.provider}/${embeddings.data.model}`
+                      : "no embedding model"}
+                  </Badge>
+                  <span>{embeddings.data.indexed_spans} indexed</span>
+                  <span>·</span>
+                  <span>{embeddings.data.missing_spans} missing</span>
+                  {embeddings.data.missing_spans > 0 && embeddings.data.available ? (
+                    <Button
+                      onClick={async () => {
+                        await api.backfillSpans(50);
+                        await embeddings.refetch();
+                      }}
+                    >
+                      Index missing
+                    </Button>
+                  ) : null}
+                </>
+              ) : null}
+            </div>
             <Input
               value={semanticQuery}
               onChange={(event) => setSemanticQuery(event.target.value)}
