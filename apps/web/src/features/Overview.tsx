@@ -3,7 +3,7 @@ import { useState } from "react";
 import { Link, useSearch } from "@tanstack/react-router";
 import { CompactHeader, Screen } from "../components/Screen";
 import { Kpi, Badge, Button, EmptyState, ErrorState, Panel, PanelHeader, Skeleton, StatusDot } from "../components/ui";
-import { ShareBar, TimeSeries } from "../components/charts";
+import { ShareBar, Sparkline, TimeSeries } from "../components/charts";
 import { useBreakdown, useDemo, usePareto, useSummary, useTimeseries } from "../lib/queries";
 import { useRange } from "../components/Shell";
 import { ago, clock, compact, ms, num, pct, truncate, usd } from "../lib/format";
@@ -23,7 +23,21 @@ export function OverviewPage() {
   const range = useRange(search?.range);
   const filters = { from: range.from, to: range.to };
   const summary = useSummary(filters);
-  const interval = range.id === "15m" ? "1m" : range.id === "1h" ? "5m" : range.id === "6h" ? "15m" : "1h";
+  const previous = useSummary({
+    from: new Date(Date.parse(range.from) - (Date.parse(range.to) - Date.parse(range.from))).toISOString(),
+    to: range.from,
+  });
+  const dense = (summary.data?.span_count ?? 0) >= 500;
+  const interval =
+    range.id === "15m"
+      ? "1m"
+      : range.id === "1h"
+        ? "5m"
+        : range.id === "6h"
+          ? "15m"
+          : dense
+            ? "1h"
+            : "5m";
   const series = useTimeseries({ ...filters, interval });
   const pareto = usePareto(filters);
   const models = useBreakdown({ ...filters, by: "model" });
@@ -32,6 +46,14 @@ export function OverviewPage() {
   const [chart, setChart] = useState<"latency" | "throughput" | "cost" | "tokens">("latency");
 
   const points = series.data?.points ?? [];
+  const spark = (key: keyof (typeof points)[number]) => points.map((point) => Number(point[key] ?? 0));
+  const delta = (current?: number, before?: number, invert = false) => {
+    if (!current || !before) return undefined;
+    const change = ((current - before) / before) * 100;
+    const rising = change >= 0;
+    const good = invert ? !rising : rising;
+    return `${rising ? "▲" : "▼"} ${Math.abs(change).toFixed(1)}% vs prev · ${good ? "better" : "worse"}`;
+  };
   const empty = (summary.data?.span_count ?? 0) === 0 && !summary.isLoading;
 
   return (
@@ -83,17 +105,43 @@ export function OverviewPage() {
           : null}
         {summary.data ? (
           <>
-            <Kpi label="spans" value={compact(summary.data.span_count)} hint={`${compact(summary.data.trace_count)} traces · ${compact(summary.data.session_count)} sessions`} />
-            <Kpi label="p95 latency" value={ms(summary.data.p95_ms)} hint={`p50 ${ms(summary.data.p50_ms)} · p99 ${ms(summary.data.p99_ms)}`} />
+            <Kpi
+              label="spans"
+              value={compact(summary.data.span_count)}
+              delta={delta(summary.data.span_count, previous.data?.span_count) ?? `${compact(summary.data.trace_count)} traces · ${compact(summary.data.session_count)} sessions`}
+              spark={<Sparkline values={spark("span_count")} color="var(--color-data-5)" />}
+            />
+            <Kpi
+              label="p95 latency"
+              value={ms(summary.data.p95_ms)}
+              delta={delta(summary.data.p95_ms, previous.data?.p95_ms, true) ?? `p50 ${ms(summary.data.p50_ms)} · p99 ${ms(summary.data.p99_ms)}`}
+              spark={<Sparkline values={spark("p95_ms")} color="var(--color-data-2)" />}
+            />
             <Kpi
               label="error rate"
               value={pct(summary.data.error_rate_pct)}
               tone={summary.data.error_rate_pct > 5 ? "err" : summary.data.error_rate_pct > 1 ? "warn" : "ok"}
-              hint={`${num(summary.data.error_count)} failed spans`}
+              delta={delta(summary.data.error_rate_pct, previous.data?.error_rate_pct, true) ?? `${num(summary.data.error_count)} failed spans`}
+              spark={<Sparkline values={spark("error_rate_pct")} color="var(--color-err)" />}
             />
-            <Kpi label="cost" value={usd(summary.data.cost_usd)} hint={`${compact(summary.data.input_tokens)} in / ${compact(summary.data.output_tokens)} out`} />
-            <Kpi label="ttft p95" value={summary.data.ttft_p95_ms ? ms(summary.data.ttft_p95_ms) : "—"} hint="time to first token" />
-            <Kpi label="judge cost" value={usd(pareto.data?.total_cost_usd ?? 0)} hint="7d cumulative, all models" />
+            <Kpi
+              label="cost"
+              value={usd(summary.data.cost_usd)}
+              delta={delta(summary.data.cost_usd, previous.data?.cost_usd, true) ?? `${usd(summary.data.cost_usd / Math.max(1, summary.data.span_count))} per span`}
+              spark={<Sparkline values={spark("cost_usd")} color="var(--color-data-4)" />}
+            />
+            <Kpi
+              label="ttft p95"
+              value={summary.data.ttft_p95_ms ? ms(summary.data.ttft_p95_ms) : "—"}
+              delta={delta(summary.data.ttft_p95_ms ?? 0, previous.data?.ttft_p95_ms ?? 0, true) ?? "time to first token"}
+              spark={<Sparkline values={spark("ttft_p95_ms")} color="var(--color-data-3)" />}
+            />
+            <Kpi
+              label="tokens"
+              value={compact((summary.data.input_tokens ?? 0) + (summary.data.output_tokens ?? 0))}
+              hint={`${compact(summary.data.input_tokens)} in / ${compact(summary.data.output_tokens)} out`}
+              spark={<Sparkline values={spark("tokens")} color="var(--color-data-1)" />}
+            />
           </>
         ) : null}
       </div>

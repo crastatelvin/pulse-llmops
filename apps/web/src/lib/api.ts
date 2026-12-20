@@ -182,6 +182,42 @@ export interface Filters {
   [key: string]: string | number | undefined;
 }
 
+
+export interface ProviderInfo {
+  id: string;
+  label: string;
+  kind: "cloud" | "local";
+  protocol: string;
+  base_url: string;
+  credential_env: string;
+  configured: boolean;
+  reachable?: boolean;
+  detail?: string;
+  capabilities: string[];
+  default_models: string[];
+  notes: string;
+}
+
+export interface ProviderCatalog {
+  active: string;
+  mocked: boolean;
+  reason: string;
+  items: ProviderInfo[];
+}
+
+export interface ProviderTestResult {
+  ok: boolean;
+  provider: string;
+  model: string;
+  mocked?: boolean;
+  output?: string;
+  latency_ms?: number;
+  input_tokens?: number;
+  output_tokens?: number;
+  error?: string;
+  took_ms?: number;
+}
+
 export class ApiError extends Error {
   status: number;
   detail: string;
@@ -317,6 +353,30 @@ export const api = {
   resolveEvent: (id: number) => request<AlertEvent>(`/v1/alert-events/${id}/resolve`, { method: "POST" }),
   evaluateAlerts: () => request<{ transitions: unknown[] }>("/v1/alerts/evaluate", { method: "POST" }),
   channels: () => request<{ items: { id: string; kind: string; name: string; enabled: boolean; config: Record<string, unknown> }[] }>("/v1/channels"),
+
+
+  providers: () => request<ProviderCatalog>("/v1/providers"),
+  refreshProviders: () =>
+    request<{ ok: boolean; active: string; mocked: boolean; reason: string }>("/v1/providers/refresh", {
+      method: "POST",
+    }),
+  providerModels: (id: string) =>
+    request<{
+      provider: string;
+      label: string;
+      kind: string;
+      configured: boolean;
+      models: string[];
+      count: number;
+      took_ms: number;
+    }>(`/v1/providers/${id}/models`),
+  providerStatus: (id: string) =>
+    request<ProviderInfo & { reachable: boolean; detail: string }>(`/v1/providers/${id}/status`),
+  testProvider: (id: string, model: string) =>
+    request<ProviderTestResult>(`/v1/providers/${id}/test`, {
+      method: "POST",
+      body: JSON.stringify({ model }),
+    }),
 
   demo: (traces = 3) => request<{ queued: boolean; traces: number; spans: number }>("/v1/demo/generate", { method: "POST", body: JSON.stringify({ traces }) }),
   compare: (body: { prompt: string; models: string[] }) => request<{ results: { model: string; output: string; latency_ms: number; cost_usd: number; mocked: boolean; error: string }[] }>("/v1/playground/compare", { method: "POST", body: JSON.stringify(body) }),

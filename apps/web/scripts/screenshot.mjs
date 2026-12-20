@@ -118,6 +118,7 @@ async function main() {
   });
   await capture("evaluations", "/evaluations");
   await capture("alerts", "/alerts");
+  await capture("providers", "/providers");
   await capture("settings", "/settings");
 
   await browser.close();

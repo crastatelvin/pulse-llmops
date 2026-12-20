@@ -2,7 +2,19 @@
 import { useMemo, useState } from "react";
 import { useNavigate, useParams } from "@tanstack/react-router";
 import { CompactHeader, Screen } from "../components/Screen";
-import { Badge, Button, Collapse, EmptyState, ErrorState, JsonBlock, Panel, PanelHeader, Skeleton, StatusDot } from "../components/ui";
+import {
+  Badge,
+  Button,
+  Collapse,
+  CopyButton,
+  EmptyState,
+  ErrorState,
+  JsonBlock,
+  Panel,
+  PanelHeader,
+  Skeleton,
+  StatusDot,
+} from "../components/ui";
 import { usePayload, useSpanScores, useTrace } from "../lib/queries";
 import { KIND_COLOR, clock, duration, ms, num, truncate, usd } from "../lib/format";
 import type { Span } from "../lib/api";
@@ -59,7 +71,14 @@ export function TraceDetailPage() {
       <CompactHeader
         title={trace.data.trace.root_name}
         subtitle={`${traceId} · ${trace.data.trace.span_count} spans · ${usd(trace.data.trace.total_cost_usd)} · ${ms(trace.data.trace.max_latency_ms)} max`}
-        actions={<Button onClick={() => navigate({ to: "/traces" as never, search: {} as never })}>Back to traces</Button>}
+        actions={
+          <>
+            <CopyButton value={traceId} label="Copy trace id" />
+            <Button onClick={() => navigate({ to: "/traces" as never, search: {} as never })}>
+              Back to traces
+            </Button>
+          </>
+        }
       />
 
       <div className="grid gap-2 lg:grid-cols-[1.15fr_1fr]">
@@ -72,6 +91,17 @@ export function TraceDetailPage() {
             }
           />
           <div className="max-h-[calc(100vh-230px)] overflow-auto px-2 pb-2">
+            <div className="mb-1 flex items-center gap-2 pr-16 pl-[190px]">
+              {[0, 0.25, 0.5, 0.75, 1].map((fraction) => (
+                <span
+                  key={fraction}
+                  className="font-mono text-[9.5px] text-[var(--color-ink-3)]"
+                  style={{ flex: 1, textAlign: fraction === 0 ? "left" : fraction === 1 ? "right" : "center" }}
+                >
+                  {ms(Math.round(total * fraction))}
+                </span>
+              ))}
+            </div>
             <div className="relative">
               {spans.map((span) => {
                 const offset = Number.isNaN(start) ? 0 : Math.max(0, Date.parse(span.start_time) - start);
@@ -104,7 +134,9 @@ export function TraceDetailPage() {
                         }}
                       />
                     </span>
-                    <span className="num w-[64px] text-right text-[10.5px] text-[var(--color-ink-3)]">{ms(span.latency_ms)}</span>
+                    <span className="num w-[64px] text-right text-[10.5px] text-[var(--color-ink-3)]" title={`${Math.round(((span.latency_ms ?? 0) / total) * 100)}% of the trace`}>
+                      {ms(span.latency_ms)}
+                    </span>
                   </button>
                 );
               })}

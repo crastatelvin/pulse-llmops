@@ -55,6 +55,8 @@ export function TimeSeries({ data, xKey, series, height = 160, yFormat, showLege
         : date.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" });
     };
 
+    const nonNull = rows.filter((row) => row.slice(1).some((value) => value !== null)).length;
+    const sparse = nonNull <= 12;
     const hasSecond = series.some((s) => s.scale === "y2");
     const opts: uPlot.Options = {
       width: 100,
@@ -106,7 +108,7 @@ export function TimeSeries({ data, xKey, series, height = 160, yFormat, showLege
           fill: s.fill ? `${s.color}22` : undefined,
           width: 1.5,
           dash: s.dash,
-          points: { show: false },
+          points: { show: sparse, size: 4, width: 1.5 },
           scale: s.scale,
           value: (_u: uPlot, v: number | null) => (v === null ? "—" : yFormat ? yFormat(v) : String(v)),
         })),

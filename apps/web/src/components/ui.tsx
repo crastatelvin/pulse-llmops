@@ -386,12 +386,14 @@ export function Kpi({
   delta,
   tone = "neutral",
   hint,
+  spark,
 }: {
   label: string;
   value: ReactNode;
   delta?: string;
   tone?: "neutral" | "ok" | "warn" | "err";
   hint?: string;
+  spark?: ReactNode;
 }) {
   const deltaColor =
     tone === "ok"
@@ -405,8 +407,15 @@ export function Kpi({
     <div className="min-w-0 px-3 py-2.5">
       <div className="label truncate">{label}</div>
       <div className="num mt-1 truncate text-[20px] leading-tight text-[var(--color-ink)]">{value}</div>
-      <div className="mt-0.5 truncate font-mono text-[10.5px]" style={{ color: deltaColor }}>
-        {delta ?? hint ?? "\u00a0"}
+      <div className="mt-0.5 flex items-center justify-between gap-2">
+        <span
+          className="line-clamp-2 font-mono text-[10px] leading-[1.25]"
+          style={{ color: deltaColor }}
+          title={delta ?? hint}
+        >
+          {delta ?? hint ?? "\u00a0"}
+        </span>
+        {spark}
       </div>
     </div>
   );

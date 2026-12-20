@@ -53,6 +53,21 @@ export function ExplorerPage() {
     overscan: 12,
   });
 
+  const move = (delta: number) => {
+    if (!rows.length) return;
+    const index = rows.findIndex((row) => row.span_id === selected);
+    const next = Math.min(rows.length - 1, Math.max(0, (index === -1 ? 0 : index + delta)));
+    setSelected(rows[next].span_id);
+    virtualizer.scrollToIndex(next, { align: "auto" });
+  };
+
+  const activeFilters = [
+    search?.model && { key: "model", label: `model: ${search.model}` },
+    search?.kind && { key: "kind", label: `kind: ${search.kind}` },
+    search?.status && { key: "status", label: `status: ${search.status}` },
+    search?.q && { key: "q", label: `search: ${search.q}` },
+  ].filter(Boolean) as Array<{ key: string; label: string }>;
+
   const setFilter = (patch: Record<string, string | undefined>) => {
     navigate({ to: "/traces" as never, search: { ...(search ?? {}), ...patch } as never });
   };
@@ -133,11 +148,31 @@ export function ExplorerPage() {
         </div>
       </div>
 
+      {activeFilters.length ? (
+        <div className="mb-2 flex flex-wrap items-center gap-1.5">
+          <span className="label">filters</span>
+          {activeFilters.map((filter) => (
+            <button
+              key={filter.key}
+              onClick={() => setFilter({ [filter.key]: undefined })}
+              className="flex items-center gap-1 rounded-[4px] border border-[var(--color-line-strong)] bg-[var(--color-surface-2)] px-1.5 py-0.5 font-mono text-[10.5px] text-[var(--color-ink-2)] hover:text-[var(--color-ink)]"
+              title="Remove this filter"
+            >
+              {filter.label}
+              <span className="text-[var(--color-ink-3)]">✕</span>
+            </button>
+          ))}
+          <span className="ml-auto font-mono text-[10px] text-[var(--color-ink-3)]">
+            {rows.length} rows{spans.data?.next_cursor ? "+" : ""} · {range.label}
+          </span>
+        </div>
+      ) : null}
+
       {spans.isError ? <ErrorState error={spans.error as Error} onRetry={() => spans.refetch()} /> : null}
 
       <Panel className="overflow-hidden">
         <div
-          className="grid items-center gap-2 border-b border-[var(--color-line)] bg-[var(--color-surface-2)] px-2 py-1.5 label"
+          className="sticky top-0 z-10 grid items-center gap-2 border-b border-[var(--color-line)] bg-[var(--color-surface-2)] px-2 py-1.5 label"
           style={{ gridTemplateColumns: COLUMNS.map((c) => c.width).join(" ") }}
         >
           {COLUMNS.map((column) => (
@@ -159,7 +194,24 @@ export function ExplorerPage() {
             hint="Widen the time range, clear a filter, or generate demo traces from the Overview screen."
           />
         ) : (
-          <div ref={scrollRef} className="max-h-[calc(100vh-260px)] overflow-auto" tabIndex={0}>
+          <div
+            ref={scrollRef}
+            className="max-h-[calc(100vh-280px)] overflow-auto"
+            tabIndex={0}
+            onKeyDown={(event) => {
+              if (event.key === "j") {
+                event.preventDefault();
+                move(1);
+              } else if (event.key === "k") {
+                event.preventDefault();
+                move(-1);
+              } else if (event.key === "Enter" && selected) {
+                const row = rows.find((item) => item.span_id === selected);
+                if (row) onRowOpen(row);
+              }
+            }}
+            aria-label="Span results"
+          >
             <div style={{ height: virtualizer.getTotalSize(), position: "relative" }}>
               {virtualizer.getVirtualItems().map((item) => {
                 const span = rows[item.index];
@@ -212,7 +264,7 @@ export function ExplorerPage() {
 
       {selected ? <SpanPeek spanId={selected} onClose={() => setSelected(null)} /> : null}
       <div className="mt-1.5 flex items-center gap-2 font-mono text-[10px] text-[var(--color-ink-3)]">
-        <Badge tone="signal">double-click</Badge> opens the full trace
+        <Badge tone="signal">j / k</Badge> move · <Badge tone="signal">enter</Badge> open trace
         <span className="ml-auto">{spans.data?.next_cursor ? "more results available" : "end of results"}</span>
       </div>
     </Screen>
