@@ -1,25 +1,37 @@
 # Python
-**/__pycache__/
-**/*.pyc
-backend/venv/
-backend/.pytest_cache/
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.ruff_cache/
+*.egg-info/
+.coverage
+htmlcov/
 
 # Node
-frontend/node_modules/
-frontend/build/
+node_modules/
+dist/
+.vite/
+*.tsbuildinfo
 
-# Secrets and local env
-backend/.env
+# Local env & secrets
 .env
+.env.local
+*.pem
 
-# Local database and logs
-**/*.db
-**/*.sqlite
-**/*.sqlite3
-*.log
+# Data
+*.db
+*.sqlite
+*.parquet
+/tmp/
 
 # OS/editor
 .DS_Store
-Thumbs.db
 .idea/
 .vscode/
+*.log
+
+# Playwright
+test-results/
+playwright-report/
+.blob-reports/

@@ -133,6 +133,9 @@ async def write_spans(
     deliveries and out-of-order batches all converge on the same numbers.
     """
     rows = [_row(rec, batch_id) for rec in batch]
+    # Only spans that actually captured content get a payload row. With
+    # capture_mode=none we must not create empty rows — the detail view would
+    # then show an empty payload instead of honestly reporting "not captured".
     payloads = [
         (
             rec.project_id,
@@ -146,6 +149,7 @@ async def write_spans(
             bool(rec.payload and rec.payload.get("_redaction")),
         )
         for rec in batch
+        if rec.payload
     ]
 
     trace_ids = sorted({rec.trace_id for rec in batch})

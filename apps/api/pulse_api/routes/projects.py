@@ -69,6 +69,11 @@ async def patch_project(
     project = await auth_repo.update_project(ctx.db, project_id, fields)
     if not project:
         raise not_found("Project")
+    # capture_mode / pii_policy are read through a short-lived cache on the
+    # ingest path; drop it so a policy change takes effect on the next batch.
+    from .ingest import _project_cache
+
+    _project_cache.pop(project_id, None)
     await auth_repo.audit(
         ctx.db, project_id, ctx.principal.user_id, ctx.principal.label,
         "project.update", project["slug"], fields,

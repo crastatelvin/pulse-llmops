@@ -177,7 +177,15 @@ async def _resolve_version(
                WHERE l.prompt_id = %s::uuid AND l.label = %s""",
             (prompt_id, label),
         )
+        if row is None:
+            row = await ctx.db.fetchone(
+                """SELECT id::text, version, messages, model_params FROM prompt_versions
+                   WHERE prompt_id = %s::uuid ORDER BY version DESC LIMIT 1""",
+                (prompt_id,),
+            )
     else:
+        # No explicit version and no matching label: fall back to the newest
+        # version so an A/B run on a fresh prompt still works.
         row = await ctx.db.fetchone(
             """SELECT id::text, version, messages, model_params FROM prompt_versions
                WHERE prompt_id = %s::uuid ORDER BY version DESC LIMIT 1""",
@@ -209,6 +217,7 @@ async def _run(ctx: Ctx, version: dict[str, Any], body: RunIn) -> dict:
         "output": response.text,
         "latency_ms": round(response.latency_ms, 1),
         "input_tokens": in_tok,
+        "output_tokens": out_tok,
         "cost_usd": float(cost),
         "price_known": known,
         "rendered_messages": messages,

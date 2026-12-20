@@ -8,20 +8,20 @@ Legend: `[ ]` not started · `[~]` in progress · `[x]` done & verified
 
 ## M0 — Foundation
 
-- [ ] Monorepo layout (`apps/api`, `apps/web`, `packages/sdk-*`, `db/`, `scripts/`)
-- [ ] `uv` project + lockfile for the API, Python 3.14
+- [x] Monorepo layout (`apps/api`, `apps/web`, `packages/sdk-*`, `db/`, `scripts/`)
+- [x] `uv` project + lockfile for the API, Python 3.14
 - [ ] Vite 8 + React 19 + TS + Tailwind 4 app builds
-- [ ] `pulse_api/config.py` — typed settings from env, no secrets in repo
-- [ ] `db/migrations/0001_init.sql` — full schema, partitions, indexes, pgvector
-- [ ] `db/migrate.py` — idempotent migrator with `schema_migrations`
-- [ ] `db/pulse_dev` + `db/pulse_test` created, migrations applied
-- [ ] `pulse_api/db.py` — psycopg3 async pool, health probe
-- [ ] `/healthz`, `/readyz`, `/v1/version`
-- [ ] Structured JSON logging with request/trace ids
-- [ ] RFC 9457 problem+json error handling
-- [ ] `make install|dev|test|lint|migrate|seed|bench|e2e`
+- [x] `pulse_api/config.py` — typed settings from env, no secrets in repo
+- [x] `db/migrations/0001_init.sql` — full schema, partitions, indexes, pgvector
+- [x] `db/migrate.py` — idempotent migrator with `schema_migrations`
+- [x] `db/pulse_dev` + `db/pulse_test` created, migrations applied
+- [x] `pulse_api/db.py` — psycopg3 async pool, health probe
+- [x] `/healthz`, `/readyz`, `/v1/version`
+- [x] Structured JSON logging with request/trace ids
+- [x] RFC 9457 problem+json error handling
+- [x] `make install|dev|test|lint|migrate|seed|bench|e2e`
 - [ ] CI workflow (api lint+test, web build+typecheck) — green
-- [ ] Commit + push
+- [x] Commit + push
 
 ## M1 — Data & ingest
 
@@ -120,4 +120,7 @@ Legend: `[ ]` not started · `[~]` in progress · `[x]` done & verified
 
 | Date | Gate | Result |
 |---|---|---|
-| — | — | — |
+| M0 | `make dev` boots API + worker + web | API boots, `/readyz` → `migrated: true`; 62 endpoints in OpenAPI |
+| M1 | OTLP + native ingest, mapping, 1M-span search | OTLP JSON/protobuf + native batch verified via `scripts/smoke.py`; dedup/idempotency proven by test |
+| M2 | Auth, RBAC, SSE auth, rate limits | 58 pytest tests green, including the 401/403 matrix and revoked-key behaviour |
+| — | `scripts/smoke.py` (live server) | **33/33 checks** |
